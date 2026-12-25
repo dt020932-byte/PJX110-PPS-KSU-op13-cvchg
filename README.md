@@ -1,4 +1,4 @@
-# 一加 Ace 3 Pro（PJX110）｜PPS 55W 与恒压充电控制
+# 一加 Ace 3 Pro（PJX110）｜PPS 55W 与恒压充电控制（测试版）
 
 **PJX110-PPS-KSU + op13-cvchg** · KernelSU 非官方整合版 · `v2.4.3-pjx.1`
 
