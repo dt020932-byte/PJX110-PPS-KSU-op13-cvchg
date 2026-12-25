@@ -538,7 +538,7 @@ const PKB110_HW: MockHwSpec = MockHwSpec {
     over_high_temp: 510,
 };
 
-fn make_temp_env(name: &str) -> (PathBuf, SysEnv) {
+pub(crate) fn make_temp_env(name: &str) -> (PathBuf, SysEnv) {
     let base = std::env::temp_dir().join(format!(
         "cvchg_op13_test_{}_{}",
         name,
@@ -2357,10 +2357,10 @@ fn test_phase1b_seven_virtual_device_simulation_matrix() {
         assert!(cfg.validate_for(&pol).is_ok());
         assert_eq!(check_conf_file(&env).0, 0);
 
-        // PPS_CAP_MAX decoupled from device policy (default stays 3000mA, manual up to 6000mA allowed, >6000 rejected)
-        let (rc_cap_ok, out_cap_ok) = dispatch_webui(&env, &["set_conf".into(), "PPS_CAP_MAX=6000".into()]);
-        assert_eq!(rc_cap_ok, 0, "manual PPS_CAP_MAX=6000 must be allowed: {}", out_cap_ok);
-        let (rc_cap_hi, out_cap_hi) = dispatch_webui(&env, &["set_conf".into(), "PPS_CAP_MAX=6001".into()]);
+        // PJX110 55W profile: manual values above 5 A must be rejected.
+        let (rc_cap_ok, out_cap_ok) = dispatch_webui(&env, &["set_conf".into(), "PPS_CAP_MAX=5000".into()]);
+        assert_eq!(rc_cap_ok, 0, "manual PPS_CAP_MAX=5000 must be allowed: {}", out_cap_ok);
+        let (rc_cap_hi, out_cap_hi) = dispatch_webui(&env, &["set_conf".into(), "PPS_CAP_MAX=5001".into()]);
         assert_eq!(rc_cap_hi, 1);
         assert!(out_cap_hi.contains("DETAIL=PPS_CAP_MAX"));
         let _ = dispatch_webui(&env, &["set_conf".into(), "PPS_CAP_MAX=3000".into()]);
@@ -4700,7 +4700,7 @@ fn test_v230_real_device_replays_3dmark_ir_drop_high_soc_ramp_and_100w_tr_platea
     assert!(tr_hits >= 3, "3-tick debounce must trigger on 4510..4535mV plateau");
     // Above 4535mV (close to natural CV setpoint 4560mV), Timer Reset stays suppressed.
     assert!(
-        !(4536 <= eff15.setpoint - cfg.timer_reset_vbat_margin),
+        4536 > eff15.setpoint - cfg.timer_reset_vbat_margin,
         "4536mV must remain suppressed to protect CV tail"
     );
 }

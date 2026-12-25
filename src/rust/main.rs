@@ -7,6 +7,7 @@ mod config;
 mod control;
 mod device;
 mod netlink;
+mod pjx;
 mod power;
 mod service;
 mod sys;
@@ -25,7 +26,7 @@ use crate::webui::dispatch_webui;
 
 fn usage_text() -> String {
     format!(
-        "cvchg {} — Oplus-family multi-device constant-voltage charging controller\n\
+        "cvchg {} — PJX110 PPS 55W constant-voltage charging controller\n\
          Usage:\n  \
            cvchg run              Run constant-voltage & thermal controller\n  \
            cvchg wait [0|1]       Zero-polling netlink USB plug listener (default 1)\n  \
@@ -36,6 +37,7 @@ fn usage_text() -> String {
            cvchg recon            Read-only hardware, topology, FV & GKI CRC reconnaissance\n  \
            cvchg bundle [csv]     Export sanitized diagnostic .zip bundle to EXPORT_DIR\n  \
            cvchg check-platform   Verify Oplus oplus_chg_v2 votables (used by customize.sh)\n  \
+           cvchg check-pps        Check PJX110 driver and PPS payload without loading it\n  \
            cvchg init-conf        Generate device-calibrated default cvchg.conf\n  \
            cvchg check-conf       Read-only safety check of cvchg.conf against active device policy\n  \
            cvchg webui <cmd> ...  WebUI backend CLI (status/nodes/diag/set_conf/...)\n  \
@@ -51,7 +53,23 @@ fn main() -> ExitCode {
     let env = SysEnv::from_env();
 
     let rc = match sub {
-        "run" => run_controller(env),
+        "check-pps" => match pjx::Runtime::new(&env).preflight() {
+            Ok(_) => {
+                println!("PJX110 PPS55: driver and payload verified");
+                0
+            }
+            Err(e) => {
+                eprintln!("PPS55: {e}");
+                1
+            }
+        },
+        "run" => match pjx::Runtime::new(&env).ready() {
+            Ok(()) => run_controller(env),
+            Err(e) => {
+                eprintln!("PPS55: {e}");
+                1
+            }
+        },
         "wait" => {
             let target = args.get(2).map(|s| s.as_str()) != Some("0");
             wait_for_charger(&env.usb_online_file, target)
@@ -111,12 +129,18 @@ fn main() -> ExitCode {
             code
         }
         "webui" => {
+            if matches!(args.get(2).map(String::as_str), Some("set_conf" | "reset_conf" | "set_hook"))
+                && pjx::Runtime::new(&env).ready().is_err()
+            {
+                println!("RESULT=error\nCODE=pps_not_ready");
+                return ExitCode::FAILURE;
+            }
             let (code, output) = dispatch_webui(&env, &args[2..]);
             print!("{}", output);
             code
         }
         "--version" | "-V" | "version" => {
-            println!("cvchg {} (Rust / Oplus multi-device)", MODULE_VERSION);
+            println!("cvchg {} (Rust / PJX110 PPS55)", MODULE_VERSION);
             0
         }
         "--help" | "-h" | "help" => {

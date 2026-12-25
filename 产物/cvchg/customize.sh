@@ -4,11 +4,18 @@ _ver=$(awk -F= '$1=="version"{print $2; exit}' "$MODPATH/module.prop" 2>/dev/nul
 [ -n "$_ver" ] || _ver="cvchg"
 _model=$(getprop ro.product.model 2>/dev/null | tr -d '\r')
 _krel=$(cat /proc/sys/kernel/osrelease 2>/dev/null | tr -d '\r')
-ui_print "- 恒压充电模块 ${_ver} Rust 统一多机型版"
+ui_print "- 恒压充电模块 ${_ver} PJX110 非官方整合版"
 [ -n "$_model" ] && ui_print "- 当前设备: ${_model} | 内核: ${_krel:-unknown}"
-ui_print "- 支持 UFCS、SVOOC、PPS 自适应功率恒压充电加速，闭环温控，旁路让渡，多 KMI 内核钩子与曲线记录"
+ui_print "- 请拔线重启。动态启用 PPS 55W 档并验证成功后才启动恒压控制。"
 
 set_perm_recursive "$MODPATH/bin" 0 0 0755 0755
+set_perm_recursive "$MODPATH/pps" 0 0 0755 0644
+[ -x "$MODPATH/bin/cvchg" ] || abort "! 缺少 cvchg 主程序"
+if ! _pps_msg=$(MODDIR="$MODPATH" "$MODPATH/bin/cvchg" check-pps 2>&1); then
+    ui_print "! ${_pps_msg}"
+    abort "! PPS 预检未通过。请先恢复原厂 DTBO、卸载独立 PPS 模块并重启，核对内核和驱动版本。"
+fi
+ui_print "- $_pps_msg"
 
 # 非欧加 oplus_chg_v2 平台刷入期硬拦截（避免误刷至华为/小米/vivo 等不兼容机型）
 if [ -x "$MODPATH/bin/cvchg" ]; then
@@ -31,6 +38,7 @@ if [ -n "$_modpath_norm" ] && [ "$_modpath_norm" != "/data/adb/modules/cvchg" ];
         ui_print "- 保留已有配置: cvchg.conf"
         cp -af /data/adb/modules/cvchg/cvchg.conf "$MODPATH/cvchg.conf"
         _kept_conf=1
+        ui_print "- 请确认旧配置 PPS_ENABLE=1；PPS_CAP_MAX 低于 5000 会限制功率。"
     fi
     if [ -d /data/adb/modules/cvchg/logs ]; then
         ui_print "- 保留历史日志与充电记录: logs/"

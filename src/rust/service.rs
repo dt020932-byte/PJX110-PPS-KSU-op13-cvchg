@@ -1007,6 +1007,46 @@ pub fn run_service(mut env: SysEnv) -> i32 {
     env.reprobe_candidates();
     refresh_local_tz_offset();
     let caps = PlatformCaps::probe(&env);
+    if let Err(reason) = caps.check_support(&env.vot_dir) {
+        append_log(&log_path, &format!("UNSUPPORTED_PLATFORM ({reason})"));
+        return 1;
+    }
+    let pps = crate::pjx::Runtime::new(&env);
+    if !pps.enabled() || controller_running(&env) {
+        append_log(&log_path, "PPS55: disabled, dry run or controller busy");
+        return 1;
+    }
+    let args = match pps.preflight() {
+        Ok(args) => args,
+        Err(e) => {
+            append_log(&log_path, &format!("PPS55 blocked: {e}"));
+            return 1;
+        }
+    };
+    if pps.ready().is_err() && !pps.unplugged() {
+        append_log(&log_path, "PPS55 waiting for USB unplug before activation");
+        while !pps.unplugged() {
+            if SVC_STOP.load(Ordering::Relaxed) || !pps.enabled() {
+                return 0;
+            }
+            sleep_stop_aware(2000);
+        }
+        sleep_stop_aware(2000);
+    }
+    if SVC_STOP.load(Ordering::Relaxed) {
+        return 0;
+    }
+    if let Err(e) = pps.activate(&args) {
+        append_log(&log_path, &format!("PPS55 failed: {e}; cvchg stopped, reboot recommended"));
+        return 1;
+    }
+    if SVC_STOP.load(Ordering::Relaxed) || !pps.enabled() {
+        return 0;
+    }
+    append_log(&log_path, "PPS55 ready: status=2 profile=55 boost=0 MAX_VOTER=5000");
+    let _ = fs::remove_file(env.dt_chg_fv_cache_file());
+    env.reprobe_candidates();
+    let caps = PlatformCaps::probe(&env);
     let dev = DevicePolicy::resolve(&env, 0);
     append_log(
         &log_path,

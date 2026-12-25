@@ -10,7 +10,7 @@ use std::path::Path;
 
 use crate::device::{DevicePolicy, MAX_SAFE_TEMP_01C};
 use crate::sys::{
-    parse_u64_strict, write_atomic, DirLock, SysEnv, PPS_CAP_MAX_LIMIT, SVOOC_CAP_MAX_LIMIT,
+    parse_u64_strict, write_atomic, DirLock, SysEnv, SVOOC_CAP_MAX_LIMIT,
     UFCS_CAP_MAX_LIMIT,
 };
 
@@ -108,7 +108,7 @@ impl Config {
             pps_enable: 1,
             svooc_cv_enable: 1,
             ufcs_cap_max: policy.ufcs_cap_max.0,
-            pps_cap_max: policy.pps_cap_max.0,
+            pps_cap_max: policy.pps_cap_max.0.min(crate::pjx::PPS_MAX_MA),
             svooc_cap_max: policy.svooc_cap_max().0,
             soc_cv_only: 85,
             vbat_cv_only: policy.setpoint.0,
@@ -328,8 +328,8 @@ impl Config {
         if !(500..=UFCS_CAP_MAX_LIMIT).contains(&self.ufcs_cap_max) {
             self.ufcs_cap_max = max_cap.clamp(500, UFCS_CAP_MAX_LIMIT);
         }
-        if !(500..=PPS_CAP_MAX_LIMIT).contains(&self.pps_cap_max) {
-            self.pps_cap_max = max_pps_cap.clamp(500, PPS_CAP_MAX_LIMIT);
+        if !(500..=crate::pjx::PPS_MAX_MA).contains(&self.pps_cap_max) {
+            self.pps_cap_max = max_pps_cap.clamp(500, crate::pjx::PPS_MAX_MA);
         }
         if self.svooc_cv_enable > 1 {
             self.svooc_cv_enable = 1;
@@ -534,7 +534,7 @@ impl Config {
         if !(500..=UFCS_CAP_MAX_LIMIT).contains(&self.ufcs_cap_max) {
             return err("invalid_value", "UFCS_CAP_MAX");
         }
-        if !(500..=PPS_CAP_MAX_LIMIT).contains(&self.pps_cap_max) {
+        if !(500..=crate::pjx::PPS_MAX_MA).contains(&self.pps_cap_max) {
             return err("invalid_value", "PPS_CAP_MAX");
         }
         if !(500..=SVOOC_CAP_MAX_LIMIT).contains(&self.svooc_cap_max) {
@@ -994,7 +994,7 @@ pub fn render_default_conf_for_policy(policy: &DevicePolicy) -> String {
          # ---- 协议电流上限 & 重接管（UFCS<=UFCS_CAP_MAX，PPS<=PPS_CAP_MAX，SVOOC<=SVOOC_CAP_MAX，三者独立）----\n\
          # UFCS 依 ADAPTER_IMAX_VOTER 与实测功率动态封顶（11V 总线 IBUS 口径，本机 DTBO 默认 {ufcs_cap_max}）。\n\
          UFCS_CAP_MAX={ufcs_cap_max}\n\
-         # 三方 PPS 11V 总线 IBUS 上限（500..6000，与机型表及 UFCS/SVOOC 解耦；本机 DTBO 默认 {pps_cap_max}）\n\
+         # PJX110 PPS 11V 总线 IBUS 上限（500..5000；本机默认 {pps_cap_max}）\n\
          PPS_CAP_MAX={pps_cap_max}\n\
          # SVOOC_CAP_MAX={svooc_cap_max}  # SVOOC 11V 总线 IBUS 上限（500..12700，100mA 步进）\n\
          # MAX_REENGAGE={max_reengage}\n\

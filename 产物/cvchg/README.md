@@ -1,4 +1,8 @@
-# 恒压充电控制模块 `cvchg`（KernelSU / Magisk）
+# PJX110 PPS 55W + cvchg v2.4.3-pjx.1（非官方整合版）
+
+**仅适用一加 Ace 3 Pro，先读 [PJX110 安装、恢复与授权说明](PJX110.md)。** 下文保留上游文档。本版只带 6.1-android14-11-4k，PPS 上限 5000 mA；动态解锁需要禁用模块并重启才能撤销。
+
+## 上游：恒压充电控制模块 `cvchg`（KernelSU / Magisk）
 
 - **当前版本**：`v2.4.3`（`versionCode=153`）
 - **适用环境**：欧加系（一加 / OPPO / 真我）搭载 `oplus_chg_v2` + `/proc/oplus-votable` 的高通与联发科（天玑 9300–9600）设备（ColorOS / OxygenOS / realme UI，KernelSU & Magisk），以运行时 DT + sysfs 全自动标定替代静态机型表（覆盖高通与天玑全系新老机型）与 5 世代 GKI KMI 内核模块自动路由。

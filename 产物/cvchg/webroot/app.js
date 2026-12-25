@@ -97,6 +97,7 @@
     timeout: "命令执行超时，请稍后重试",
     spawn_error: "后台命令启动失败",
     service_start_failed: "启动控制服务失败，请查看运行日志",
+    pps_not_ready: "PPS 55W 尚未就绪，请拔掉 USB 并查看运行日志中的 PPS55 记录",
     all_protocols_disabled: "至少保留一种快充协议，不能同时关闭 UFCS / VOOC / PPS",
     use_set_conf: "请通过配置开关修改内核钩子，禁止直接启用内核节点",
     controller_running: "充电中请先停止接管"
@@ -722,9 +723,9 @@
     var warmC = (pol.warmTarget / 10).toFixed(1);
     var overC = (pol.overHigh / 10).toFixed(1);
 
-    if ($("inPpsCapMax")) $("inPpsCapMax").max = "6000";
+    if ($("inPpsCapMax")) $("inPpsCapMax").max = "5000";
     setText("ufcsCapMaxSub", "500 – 13700 mA");
-    setText("ppsCapMaxSub", "500 – 6000 mA");
+    setText("ppsCapMaxSub", "PJX110 · 500 – 5000 mA");
     setText("svoocCapMaxSub", "500 – 12700 mA（100mA 步进）");
     setText("warmDesc", "覆盖 UFCS / PPS / SVOOC，接管期自动抬升至 " + warmC + "°C，保留原厂 " + overC + "°C 高温保护");
     setText(

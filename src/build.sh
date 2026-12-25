@@ -425,7 +425,15 @@ fi
 
 if [ "$DO_PACK" = "1" ]; then
     [ -d "$MODPKG" ] || { echo "找不到模块目录: $MODPKG" >&2; exit 2; }
-    [ -x /usr/bin/zip ] || { echo "找不到 /usr/bin/zip" >&2; exit 2; }
+    command -v zip >/dev/null || { echo "找不到 zip" >&2; exit 2; }
+    (cd "$MODPKG" && sha256sum -c <<'EOF'
+dccd5cd1b56189487df16b97085245de7e693c92d3b1e14e53e8660a2cdb4126  pps/pjx110_pps_runtime.ko
+7b04bf659ffe910a3d0ce5861fef40c3a17e162902d84f53614acfa4c33823de  pps/zeroflash_profiles.tsv
+EOF
+    )
+    for required in LICENSE.cvchg pps/LICENSE PJX110.md bin/ko/6.1-android14-11-4k.ko; do
+        [ -s "$MODPKG/$required" ] || { echo "缺少 $required" >&2; exit 1; }
+    done
     verify_version_consistency
     verify_rust_bin "$MODPKG/bin/cvchg"
 
@@ -483,7 +491,7 @@ if [ "$DO_PACK" = "1" ]; then
     echo "== 打包模块 $ZIP_NAME (ko_count=$KO_VERIFIED) =="
     cd "$MODPKG"
     rm -f "$OUT/$ZIP_NAME"
-    /usr/bin/zip -r "$OUT/$ZIP_NAME" . -x 'logs' 'logs/*' '*.bak' '*.swp' >/dev/null
+    zip -r "$OUT/$ZIP_NAME" . -x 'logs' 'logs/*' '*.bak' '*.swp' '.pps_*' 'disable' 'remove' >/dev/null
     echo "   $OUT/$ZIP_NAME  ($(stat -c%s "$OUT/$ZIP_NAME") B)"
     md5sum "$OUT/$ZIP_NAME"
 fi
