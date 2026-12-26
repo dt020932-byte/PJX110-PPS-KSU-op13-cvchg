@@ -1,10 +1,13 @@
 #!/system/bin/sh
+if [ -d /data/adb/modules/cvchg ] || [ -d /data/adb/modules_update/cvchg ]; then
+    abort "! 请先备份并卸载旧 cvchg，拔线重启后再安装 VoltFlow"
+fi
 SKIPUNZIP=0
 _ver=$(awk -F= '$1=="version"{print $2; exit}' "$MODPATH/module.prop" 2>/dev/null | tr -d '\r ')
 [ -n "$_ver" ] || _ver="cvchg"
 _model=$(getprop ro.product.model 2>/dev/null | tr -d '\r')
 _krel=$(cat /proc/sys/kernel/osrelease 2>/dev/null | tr -d '\r')
-ui_print "- 恒压充电模块 ${_ver} PJX110 非官方整合版"
+ui_print "- 伏流 · VoltFlow ${_ver} PJX110 非官方整合版"
 [ -n "$_model" ] && ui_print "- 当前设备: ${_model} | 内核: ${_krel:-unknown}"
 ui_print "- 请拔线重启。动态启用 PPS 55W 档并验证成功后才启动恒压控制。"
 
@@ -33,17 +36,17 @@ fi
 
 _kept_conf=0
 _modpath_norm=${MODPATH%/}
-if [ -n "$_modpath_norm" ] && [ "$_modpath_norm" != "/data/adb/modules/cvchg" ]; then
-    if [ -f /data/adb/modules/cvchg/cvchg.conf ]; then
+if [ -n "$_modpath_norm" ] && [ "$_modpath_norm" != "/data/adb/modules/voltflow_pjx110" ]; then
+    if [ -f /data/adb/modules/voltflow_pjx110/cvchg.conf ]; then
         ui_print "- 保留已有配置: cvchg.conf"
-        cp -af /data/adb/modules/cvchg/cvchg.conf "$MODPATH/cvchg.conf"
+        cp -af /data/adb/modules/voltflow_pjx110/cvchg.conf "$MODPATH/cvchg.conf"
         _kept_conf=1
         ui_print "- 请确认旧配置 PPS_ENABLE=1；PPS_CAP_MAX 低于 5000 会限制功率。"
     fi
-    if [ -d /data/adb/modules/cvchg/logs ]; then
+    if [ -d /data/adb/modules/voltflow_pjx110/logs ]; then
         ui_print "- 保留历史日志与充电记录: logs/"
         mkdir -p "$MODPATH/logs"
-        cp -af /data/adb/modules/cvchg/logs/. "$MODPATH/logs/" 2>/dev/null
+        cp -af /data/adb/modules/voltflow_pjx110/logs/. "$MODPATH/logs/" 2>/dev/null
         # 清理瞬态锁、缓存与运行期状态文件（含 insmod 崩溃守卫，升级后允许重新尝试加载新 ko）
         rm -rf "$MODPATH/logs/.cvchg.lock" \
                "$MODPATH/logs/.service.lock" \

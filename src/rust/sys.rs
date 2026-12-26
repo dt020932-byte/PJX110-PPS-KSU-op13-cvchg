@@ -188,7 +188,7 @@ impl SysEnv {
                 .filter(|s| !s.trim().is_empty())
                 .map(PathBuf::from)
                 .or_else(Self::detect_mod_dir)
-                .unwrap_or_else(|| PathBuf::from("/data/adb/modules/cvchg")),
+                .unwrap_or_else(|| PathBuf::from("/data/adb/modules/voltflow_pjx110")),
         );
 
         let conf_path = std::env::var("CONF")

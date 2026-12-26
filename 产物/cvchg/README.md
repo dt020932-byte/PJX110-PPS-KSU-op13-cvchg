@@ -1,5 +1,7 @@
 # PJX110 PPS 55W + cvchg v1.0.0-alpha.7（非官方整合测试版）
 
+> 伏流使用独立 ID `voltflow_pjx110`。首次迁移请备份配置、卸载旧 cvchg 和独立 PPS 模块，拔线重启后再安装。仅同 ID 升级可保留配置。
+
 **仅适用一加 Ace 3 Pro，先读 [PJX110 安装、恢复与授权说明](PJX110.md)。** 下文保留上游文档。本版只带 6.1-android14-11-4k，PPS 上限 5000 mA；动态解锁需要禁用模块并重启才能撤销。
 
 本版另有 `PPS_HOLD_W` 和 `PPS_FAST_RAMP`（默认均为 0），使用方法见 [PPS 稳功率与快速爬升说明](PJX110.md)。下文上游参数中 PPS 的 6000 mA 范围不适用于本版。
@@ -126,9 +128,9 @@ cvchg/
 
 ## 安装、日志与 WebUI 操作
 
-1. **安装 / 覆盖升级**：在 KernelSU 或 Magisk 管理器中刷入 `VoltFlow-PJX110-v1.0.0-alpha.7.zip`并重启。覆盖升级自动保留已有 `cvchg.conf` 与 `logs/`（并自动迁移旧键 `CAP_MAX -> UFCS_CAP_MAX`）；全新安装自动执行 `bin/cvchg init-conf` 按当前机型运行时 DT + sysfs 自动写入安全标定配置。新机型可在 Root 终端（`#`）直接执行 `/data/adb/modules/cvchg/bin/cvchg recon`（不加双引号）一键采集脱敏侦察信息。
+1. **安装 / 覆盖升级**：在 KernelSU 或 Magisk 管理器中刷入 `VoltFlow-PJX110-v1.0.0-alpha.7.zip`并重启。覆盖升级自动保留已有 `cvchg.conf` 与 `logs/`（并自动迁移旧键 `CAP_MAX -> UFCS_CAP_MAX`）；全新安装自动执行 `bin/cvchg init-conf` 按当前机型运行时 DT + sysfs 自动写入安全标定配置。新机型可在 Root 终端（`#`）直接执行 `/data/adb/modules/voltflow_pjx110/bin/cvchg recon`（不加双引号）一键采集脱敏侦察信息。
 2. **日志与历史记录**：
-   - 运行日志：`/data/adb/modules/cvchg/logs/cvchg.log`（超过 512KB 自动轮转，固定保留 3 份：`cvchg.log`、`.1`、`.2`）。
+   - 运行日志：`/data/adb/modules/voltflow_pjx110/logs/cvchg.log`（超过 512KB 自动轮转，固定保留 3 份：`cvchg.log`、`.1`、`.2`）。
    - 会话记录：`logs/cvchg-run-<epoch>.csv`（历史会话自动压缩为 `.csv.gz` 并**永久保留**，不会自动删除；可在 WebUI 总览卡片、会话列表或详情弹窗中手动删除，正在写入的当前会话受保护禁止误删）。
 3. **WebUI 安全约束**：
    - 充电接管运行期间，诊断/操作区的「仅清强控节点/MMI」按钮会自动灰置并拦截，避免与运行中的控制器打架；如需立即恢复原厂，请点击「停用并释放节点」。

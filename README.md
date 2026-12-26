@@ -1,5 +1,7 @@
 # 伏流 · VoltFlow · PJX110 PPS 55 W 与恒压充电控制
 
+> 伏流使用独立 ID `voltflow_pjx110`。首次迁移请备份配置、卸载旧 cvchg 和独立 PPS 模块，拔线重启后再安装。仅同 ID 升级可保留配置。
+
 **OnePlus Ace 3 Pro** · KernelSU · ARM64 · **Alpha.7** · `v1.0.0-alpha.7`
 
 [下载已发布版本](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/download/v1.0.0-alpha.7/VoltFlow-PJX110-v1.0.0-alpha.7.zip) · [发布说明](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v1.0.0-alpha.7) · [历史版本](CHANGELOG.md) · [安装与恢复](产物/cvchg/PJX110.md) · [源码构建](BUILD-PJX110.md) · [开源许可](#上游与许可)
@@ -36,12 +38,12 @@
 
 1. 备份原 `cvchg.conf`。若用过 PPS 刷分区模式，先按 [PPS 上游说明](https://github.com/qimaoww/PJX110-PPS-KSU) 恢复当前固件的原厂 DTBO。
 2. 卸载独立的 `PJX110_PPS_KSU`，禁用其他充电、温控或协议修改模块，拔掉 USB 线并重启。
-3. 用 KernelSU 安装上表中的模块 ZIP。模块沿用 `id=cvchg`，会覆盖已安装的 cvchg。预检失败时请先排查原因，勿绕过检查。
+3. 用 KernelSU 安装上表中的模块 ZIP。请先备份并卸载旧 cvchg，拔线重启后再安装。新 ID 为 voltflow_pjx110，旧配置不会自动迁移。预检失败时请先排查原因，勿绕过检查。
 4. 再次拔线重启。若带线启动，服务会等待拔线。先核对下方日志，确认启动顺序后再连接充电器。
 
 ## 如何确认生效
 
-在 `/data/adb/modules/cvchg/logs/cvchg.log` 中查找**本次启动**的两条记录，顺序应为：
+在 `/data/adb/modules/voltflow_pjx110/logs/cvchg.log` 中查找**本次启动**的两条记录，顺序应为：
 
 ```text
 PPS55 ready: status=2 profile=55 boost=0 MAX_VOTER=5000
