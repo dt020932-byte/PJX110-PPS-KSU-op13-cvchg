@@ -1,4 +1,6 @@
-# PJX110 PPS 55W + cvchg v2.4.3-pjx.1（非官方整合版）
+# 伏流 · VoltFlow · PJX110 PPS 55 W 与恒压充电控制
+
+> 伏流使用独立 ID `voltflow_pjx110`。首次迁移请备份配置、卸载旧 cvchg 和独立 PPS 模块，拔线重启后再安装。仅同 ID 升级可保留配置。
 
 仅适用一加 Ace 3 Pro，先读 [PJX110 安装、恢复与授权说明](产物/cvchg/PJX110.md) 和 [构建说明](BUILD-PJX110.md)。下文保留上游 v2.4.3 说明，通用机型、内核及电流范围以整合版说明为准。
 
@@ -34,7 +36,7 @@
 │   └── build.sh                唯一编译、测试与打包入口（支持单机与多 KMI）
 ├── 产物/
 │   └── cvchg/                  KernelSU / Magisk 模块根目录（编译二进制不入库，构建/CI 生成）
-│       ├── module.prop         模块元信息（v2.4.3 / versionCode=153）
+│       ├── module.prop         模块元信息（v1.0.0-alpha.1 / versionCode=151）
 │       ├── customize.sh        安装权限设置、平台门禁；覆盖升级保留 cvchg.conf 与 logs/ 并自动迁移旧键
 │       ├── service.sh          薄包装 -> exec bin/cvchg service
 │       ├── post-fs-data.sh     薄包装 -> exec bin/cvchg post-fs-data

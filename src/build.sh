@@ -486,7 +486,7 @@ EOF
     fi
     VER="$(awk -F= '$1=="version"{print $2; exit}' "$MODPKG/module.prop" 2>/dev/null | tr -d '\r[:space:]')"
     [ -n "$VER" ] || { echo "错误: 无法从 module.prop 解析 version" >&2; exit 1; }
-    [ -n "${ZIP_NAME:-}" ] || ZIP_NAME="cvchg-${VER}.zip"
+    [ -n "${ZIP_NAME:-}" ] || ZIP_NAME="VoltFlow-PJX110-${VER}.zip"
     echo ""
     echo "== 打包模块 $ZIP_NAME (ko_count=$KO_VERIFIED) =="
     cd "$MODPKG"

@@ -616,7 +616,7 @@ pub(crate) fn make_temp_env(name: &str) -> (PathBuf, SysEnv) {
     fs::write(param_dir.join("pdo_stat"), "1 456 24 0 10880 1 0 0 0\n").unwrap();
     fs::write(
         mod_dir.join("module.prop"),
-        "id=cvchg\nversion=v2.1.0\nversionCode=110\n",
+        "id=voltflow_pjx110\nversion=v2.1.0\nversionCode=110\n",
     )
     .unwrap();
 
@@ -1107,17 +1107,17 @@ fn test_other_service_excludes_ancestors_and_descendants() {
 #[test]
 fn test_classify_module_argv_and_trailing_slash() {
     assert_eq!(
-        normalize_dir(PathBuf::from("/data/adb/modules/cvchg/")),
-        PathBuf::from("/data/adb/modules/cvchg")
+        normalize_dir(PathBuf::from("/data/adb/modules/voltflow_pjx110/")),
+        PathBuf::from("/data/adb/modules/voltflow_pjx110")
     );
     assert_eq!(normalize_dir(PathBuf::from("/")), PathBuf::from("/"));
 
-    let md = "/data/adb/modules/cvchg/";
+    let md = "/data/adb/modules/voltflow_pjx110/";
     assert_eq!(
         classify_module_argv(
             md,
             &[
-                "/data/adb/modules/cvchg/bin/cvchg".into(),
+                "/data/adb/modules/voltflow_pjx110/bin/cvchg".into(),
                 "service".into()
             ]
         ),
@@ -1126,14 +1126,14 @@ fn test_classify_module_argv_and_trailing_slash() {
     assert_eq!(
         classify_module_argv(
             md,
-            &["/data/adb/modules/cvchg/bin/cvchg".into(), "run".into()]
+            &["/data/adb/modules/voltflow_pjx110/bin/cvchg".into(), "run".into()]
         ),
         Some("run")
     );
     assert_eq!(
         classify_module_argv(
             md,
-            &["/data/adb/modules/cvchg/bin/cvchg".into(), "wait".into()]
+            &["/data/adb/modules/voltflow_pjx110/bin/cvchg".into(), "wait".into()]
         ),
         Some("wait")
     );
@@ -1141,7 +1141,7 @@ fn test_classify_module_argv_and_trailing_slash() {
         classify_module_argv(
             md,
             &[
-                "/data/adb/modules/cvchg/bin/cvchg".into(),
+                "/data/adb/modules/voltflow_pjx110/bin/cvchg".into(),
                 "service-daemon".into()
             ]
         ),
@@ -1151,7 +1151,7 @@ fn test_classify_module_argv_and_trailing_slash() {
         classify_module_argv(
             md,
             &[
-                "/data/adb/modules/cvchg/bin/cvchg".into(),
+                "/data/adb/modules/voltflow_pjx110/bin/cvchg".into(),
                 "webui".into(),
                 "status".into()
             ]
@@ -1161,7 +1161,7 @@ fn test_classify_module_argv_and_trailing_slash() {
     assert_eq!(
         classify_module_argv(
             md,
-            &["sh".into(), "/data/adb/modules/cvchg/service.sh".into()]
+            &["sh".into(), "/data/adb/modules/voltflow_pjx110/service.sh".into()]
         ),
         Some("service")
     );
@@ -1171,7 +1171,7 @@ fn test_classify_module_argv_and_trailing_slash() {
             &[
                 "sh".into(),
                 "-c".into(),
-                "ps | grep /data/adb/modules/cvchg/service.sh".into()
+                "ps | grep /data/adb/modules/voltflow_pjx110/service.sh".into()
             ]
         ),
         None
