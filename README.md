@@ -1,12 +1,14 @@
-# 一加 Ace 3 Pro（PJX110）｜PPS 55W 与恒压充电控制（测试版）
+# 伏流 · VoltFlow · PJX110 PPS 55 W 与恒压充电控制
 
-**PJX110-PPS-KSU + op13-cvchg** · KernelSU 非官方整合测试版 · `v2.4.3-pjx.1`
+> 伏流使用独立 ID `voltflow_pjx110`。首次迁移请备份配置、卸载旧 cvchg 和独立 PPS 模块，拔线重启后再安装。仅同 ID 升级可保留配置。
+
+**PJX110-PPS-KSU + op13-cvchg** · KernelSU 非官方整合测试版 · `v1.0.0-alpha.4`
 
 一个模块完成两步：开机后先在内存中启用 PPS 55W 档位，确认生效后，再启动 cvchg 的恒压与温控服务。无需另装 PPS 模块，不刷写 DTBO，不改写原厂充电驱动文件。
 
-**[下载测试版](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v2.4.3-pjx.1)** · [安装与恢复](产物/cvchg/PJX110.md) · [构建说明](BUILD-PJX110.md) · [上游与许可](#上游与许可)
+**[下载测试版](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v1.0.0-alpha.4)** · [安装与恢复](产物/cvchg/PJX110.md) · [构建说明](BUILD-PJX110.md) · [上游与许可](#上游与许可)
 
-测试期间仅维护这个预发布版本（`versionCode=154`）。更新时在原页面替换附件、同步标签和源码，用发布说明中的提交号和 SHA-256 区分构建。请手动下载更新。仅在维护者明确决定发布正式版后才变更版本号。
+历史内测版 v1.0.0-alpha.4（versionCode=154）。请核对本版的 SHA-256 校验清单。
 
 > [!WARNING]
 > **整合版尚未在手机上验证。** 实际内核加载、协议协商、功率和温升仍需实机确认。修改内核充电路径可能导致重启、过热或硬件损坏。先备份数据，确认会使用 KernelSU 安全模式；首次测试请全程看护。
@@ -48,18 +50,18 @@
 
 | 配套文件 | 用途 |
 | --- | --- |
-| `cvchg-PJX110-v2.4.3-pjx.1.zip` | **在 KernelSU 中安装这个 ZIP** |
+| `VoltFlow-PJX110-v1.0.0-alpha.4.zip` | **在 KernelSU 中安装这个 ZIP** |
 | `PJX110-SHA256SUMS.txt` | 校验安装包与配套源码包 |
-| `cvchg-PJX110-v2.4.3-pjx.1-source.zip` | 配套源码、许可证和两个上游 `.ko` 文件，供复建使用 |
+| `VoltFlow-PJX110-v1.0.0-alpha.4-source.zip` | 配套源码、许可证和两个上游 `.ko` 文件，供复建使用 |
 
 1. 备份原 `cvchg.conf`。若用过 PPS 刷分区模式，先按 [PPS 上游说明](https://github.com/qimaoww/PJX110-PPS-KSU) 恢复当前固件的原厂 DTBO。
 2. 卸载独立的 `PJX110_PPS_KSU`，禁用其他充电、温控或协议修改模块，拔掉 USB 线并重启。
-3. 用 KernelSU 安装上表中的模块 ZIP。模块沿用 `id=cvchg`，会覆盖已安装的 cvchg。预检失败时请先排查原因，勿绕过检查。
+3. 用 KernelSU 安装上表中的模块 ZIP。请先备份并卸载旧 cvchg，拔线重启后再安装。新 ID 为 voltflow_pjx110，旧配置不会自动迁移。预检失败时请先排查原因，勿绕过检查。
 4. 再次拔线重启。若带线启动，服务会等待拔线。先核对下方日志，确认启动顺序后再连接充电器。
 
 ## 如何确认生效
 
-在 `/data/adb/modules/cvchg/logs/cvchg.log` 中查找**本次启动**的两条记录，顺序应为：
+在 `/data/adb/modules/voltflow_pjx110/logs/cvchg.log` 中查找**本次启动**的两条记录，顺序应为：
 
 ```text
 PPS55 ready: status=2 profile=55 boost=0 MAX_VOTER=5000

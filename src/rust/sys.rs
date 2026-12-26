@@ -14,7 +14,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::device::{PlatformCaps, ProtoDisableMode};
 
-pub const MODULE_VERSION: &str = "v2.4.3-pjx.1";
+pub const MODULE_VERSION: &str = "v1.0.0-alpha.4";
 /// Monotonic kernel module ABI version; must match `CVCHG_KO_ABI` in `src/cvchg.c`.
 /// Bumped whenever hooks/params change so soft-reboot/in-place upgrades hot-replace stale `cvchg.ko`.
 pub const EXPECTED_KO_ABI: i64 = 9;
@@ -188,7 +188,7 @@ impl SysEnv {
                 .filter(|s| !s.trim().is_empty())
                 .map(PathBuf::from)
                 .or_else(Self::detect_mod_dir)
-                .unwrap_or_else(|| PathBuf::from("/data/adb/modules/cvchg")),
+                .unwrap_or_else(|| PathBuf::from("/data/adb/modules/voltflow_pjx110")),
         );
 
         let conf_path = std::env::var("CONF")

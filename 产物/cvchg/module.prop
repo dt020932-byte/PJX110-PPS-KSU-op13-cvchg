@@ -1,6 +1,6 @@
-id=cvchg
-name=恒压充电控制 · PJX110 PPS 55W（非官方整合版）
-version=v2.4.3-pjx.1
+id=voltflow_pjx110
+name=伏流 · VoltFlow | PJX110 PPS 55W 与恒压充电控制
+version=v1.0.0-alpha.4
 versionCode=154
 author=枫落1911 (aapplle) / qimaoaa (qimaoww)
 description=一加 Ace 3 Pro 测试版 · 原厂 DTBO，拔线开机，先启用 PPS 55W 档再启动 cvchg。可选 PPS 稳功率和快速爬升，默认关闭。禁用后重启恢复。
