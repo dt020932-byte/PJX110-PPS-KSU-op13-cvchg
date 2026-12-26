@@ -1,21 +1,23 @@
-# 一加 Ace 3 Pro（PJX110）｜PPS 55W 与恒压充电控制（测试版）
+# 伏流 · VoltFlow · PJX110 PPS 55 W 与恒压充电控制
 
-**PJX110-PPS-KSU + op13-cvchg** · KernelSU 非官方整合测试版 · `v2.4.3-pjx.3`
+> 伏流使用独立 ID `voltflow_pjx110`。首次迁移请备份配置、卸载旧 cvchg 和独立 PPS 模块，拔线重启后再安装。仅同 ID 升级可保留配置。
+
+**PJX110-PPS-KSU + op13-cvchg** · KernelSU 非官方整合测试版 · `v1.0.0-alpha.3`
 
 一个模块完成两步：开机后先在内存中启用 PPS 55W 档位，确认生效后，再启动 cvchg 的恒压与温控服务。无需另装 PPS 模块，不刷写 DTBO，不改写原厂充电驱动文件。
 
-**[安装与恢复](产物/cvchg/PJX110.md)** · [构建说明](BUILD-PJX110.md) · [上游与许可](#上游与许可) · [上一版 pjx.1](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v2.4.3-pjx.1)
+**[安装与恢复](产物/cvchg/PJX110.md)** · [构建说明](BUILD-PJX110.md) · [上游与许可](#上游与许可) · [上一版 Alpha.2](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v1.0.0-alpha.2)
 
 > [!WARNING]
 > **整合版尚未在手机上验证。** 实际内核加载、协议协商、功率和温升仍需实机确认。修改内核充电路径可能导致重启、过热或硬件损坏。先备份数据，确认会使用 KernelSU 安全模式；首次测试请全程看护。
 
-## pjx.3：PPS 稳功率（测试）
+## Alpha.3：PPS 稳功率（测试）
 
 拔线后进入 WebUI → 调参 → PPS 封顶下方的「PPS 稳功率」。填 `40` 尝试让总线请求接近 40 W，填 `55` 尽量用足现有电流额度，填 `0` 关闭（默认）。保存后插线。两个 PPS 选项相互独立。电压、协议和温控仍会限制实际功率，恒压后段继续降流。详见[使用说明](产物/cvchg/PJX110.md)。
 
 在双串替代模型中，模拟充电器从 55 W 降到 33 W，8 秒后恢复。设为 55 W 时，回到 40 W 的时间由 85 秒缩至 4 秒；恢复后的 112 秒中，≥40 W 的时间由 27 秒增至 108 秒。没有降档时，设为 55 W 与关闭选项的高功率时长相同。这些结果只描述模拟条件。
 
-## pjx.2：PPS 快速爬升（测试）
+## Alpha.2：PPS 快速爬升（测试）
 
 默认关闭。拔线后进入 WebUI → 调参 → 快充协议，打开「PPS 快速爬升（测试）」并保存。重新插线，确认协议为 PPS。电量 10%–59%、电池温度 ≥22°C 且 <38°C 时，如果电压、温控和电流反馈满足条件，升流等待可由约 2 秒缩到约 1 秒。日志中的 `PPS_FAST_RAMP soc=` 表示一次提前升流请求。关闭开关并保存即可恢复普通节奏。原有 cvchg 温区调整与壳温注入机制仍存在，温控与原厂有差异。
 
@@ -36,18 +38,18 @@
 
 | 配套文件 | 用途 |
 | --- | --- |
-| `cvchg-PJX110-v2.4.3-pjx.3.zip` | **在 KernelSU 中安装这个 ZIP** |
-| `PJX110-pjx.3-SHA256SUMS.txt` | 校验安装包与配套源码包 |
-| `cvchg-PJX110-v2.4.3-pjx.3-source.zip` | 配套源码、许可证和两个上游 `.ko` 文件，供复建使用 |
+| `VoltFlow-PJX110-v1.0.0-alpha.3.zip` | **在 KernelSU 中安装这个 ZIP** |
+| `PJX110-SHA256SUMS.txt` | 校验安装包与配套源码包 |
+| `VoltFlow-PJX110-v1.0.0-alpha.3-source.zip` | 配套源码、许可证和两个上游 `.ko` 文件，供复建使用 |
 
 1. 备份原 `cvchg.conf`。若用过 PPS 刷分区模式，先按 [PPS 上游说明](https://github.com/qimaoww/PJX110-PPS-KSU) 恢复当前固件的原厂 DTBO。
 2. 卸载独立的 `PJX110_PPS_KSU`，禁用其他充电、温控或协议修改模块，拔掉 USB 线并重启。
-3. 用 KernelSU 安装上表中的模块 ZIP。模块沿用 `id=cvchg`，会覆盖已安装的 cvchg。预检失败时请先排查原因，勿绕过检查。
+3. 用 KernelSU 安装上表中的模块 ZIP。请先备份并卸载旧 cvchg，拔线重启后再安装。新 ID 为 voltflow_pjx110，旧配置不会自动迁移。预检失败时请先排查原因，勿绕过检查。
 4. 再次拔线重启。若带线启动，服务会等待拔线。先核对下方日志，确认启动顺序后再连接充电器。
 
 ## 如何确认生效
 
-在 `/data/adb/modules/cvchg/logs/cvchg.log` 中查找**本次启动**的两条记录，顺序应为：
+在 `/data/adb/modules/voltflow_pjx110/logs/cvchg.log` 中查找**本次启动**的两条记录，顺序应为：
 
 ```text
 PPS55 ready: status=2 profile=55 boost=0 MAX_VOTER=5000
