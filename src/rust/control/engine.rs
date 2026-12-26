@@ -12,10 +12,7 @@ use crate::control::pid::{
     COOL_TEMP_MAX_01C, CP_VBUS_CUT_MIN_INTERVAL_MS, CP_VBUS_CUT_PCT, CP_VBUS_FAST_POLL_MARGIN_MV,
     HW_TRIP_DERATE_PCT, LOW_TEMP_HOLD_01C, LOW_TEMP_RESUME_01C,
 };
-use crate::control::proto::{
-    compute_pps_envelope, FastProto, PpsEnvContext, PpsEnvInput, TimerResetStrategy,
-    PPS_PRE_WARN_HIGH_R_MARGIN_MV,
-};
+use crate::control::proto::{compute_pps_envelope, FastProto, PpsEnvContext, PpsEnvInput, TimerResetStrategy};
 use crate::control::thermal::{TfgGuardState, ThermalInput, ThermalState};
 use crate::control::thresholds::{
     compute_eff_thresholds_full, desired_ladder_mode, effective_temp_bounds_with_svooc,
@@ -1140,12 +1137,8 @@ impl ControlEngine {
             && !self.batt.discharging && self.batt.ibat_ma > 0
             && (220..400).contains(&self.batt.batt_temp)
             && self.batt.batt_temp.max(th.pred) < self.cfg.thermal_target - 25
-            && self.batt.vbat_mv >= 3000
-            // A brief adapter dip can depress the thermal ceiling even before CV.
-            // Respect earlier user cutoffs; never expedite at or above 85%.
-            && (1..self.cfg.soc_cv_only.min(85)).contains(&self.batt.ui_soc)
-            && self.batt.vbat_mv.saturating_add(a.gauge.dv_mv.max(0))
-                < self.eff.warn - PPS_PRE_WARN_HIGH_R_MARGIN_MV
+            && (3000..self.eff.warn - 120).contains(&self.batt.vbat_mv)
+            && (1..75).contains(&self.batt.ui_soc)
             && !a.cv_stage.is_cv_only() && !a.gauge.slow_mode && !a.gauge.stale
             && !a.pid.freeze_raise && !a.pid.hw_trip.is_armed() && a.pid.ratchet.cap.is_none()
             && !self.session.conservative_cell && self.session.ovp_cap_ma.is_none()

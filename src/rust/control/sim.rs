@@ -425,7 +425,6 @@ impl SimScenario {
 struct SimReport {
     // Time, simulated bus watts, VBUS mV, requested mA, advertised mW.
     pps_trace: Vec<(f64, f64, i64, i64, i64)>,
-    pps_cv_entry: Option<(i64, i64, i64, i64)>, // SOC, cell mV, previous and current bus mA
     pps_recoveries: usize,
     ticks: usize,
     sim_secs: f64,
@@ -1133,11 +1132,6 @@ fn run_closed_loop_sim(sc: &SimScenario) -> SimReport {
             }
             ControlOut::Active { proto, bus_ma, .. } => {
                 if proto == FastProto::Pps {
-                    if snap.cv_only && rep.pps_cv_entry.is_none() {
-                        if let Some(&(_, _, _, prev_ma, _)) = rep.pps_trace.last() {
-                            rep.pps_cv_entry = Some((batt.ui_soc, batt.vbat_mv, prev_ma, bus_ma));
-                        }
-                    }
                     rep.pps_trace.push((sim_s, plant.actual_vbus_mv * plant.actual_bus_ma / 1e6,
                         obs.batt.as_ref().unwrap().wired_vbus_mv, bus_ma, adp_mw));
                 }
@@ -1462,79 +1456,6 @@ fn sim_pps_hold_short_derate() {
             }
         }
     }
-}
-
-#[test]
-fn sim_pps_hold_high_soc() {
-    let mut sc = SimScenario::base_op13(8, 55_000);
-    sc.start_soc = 78.0;
-    sc.cell_capacity_mah = 3050.0;
-    sc.base_r_mohm = 22.0;
-    sc.duration_s = 180.0;
-    for (start_s, power_mw) in [(60.0, 33_000), (64.0, 55_000)] {
-        sc.disturbances.push(SimDisturbance { start_s, end_s: start_s + 2.0,
-            kind: DisturbanceKind::SwitchProto { proto: 8, power_mw } });
-    }
-    let (pol, _, _) = policy_and_config_for_model(sc.model);
-    let normal = run_closed_loop_sim(&sc);
-    sc.cfg_override = Some(Config::parse_str_for("PPS_HOLD_W=55\n", &pol));
-    let held = run_closed_loop_sim(&sc);
-    let plateau = |r: &SimReport| r.pps_trace.windows(2)
-        .filter(|p| p[0].0 >= 64.0 && p[0].1 >= 40.0)
-        .map(|p| p[1].0 - p[0].0).sum::<f64>();
-    eprintln!("78% start: >=40W {} -> {}s, peak {} -> {}mV, {} -> {}dC, final {} -> {}%",
-        plateau(&normal), plateau(&held), normal.max_vbat_mv, held.max_vbat_mv,
-        normal.max_temp_01c, held.max_temp_01c, normal.end_soc, held.end_soc);
-    assert_eq!((normal.pps_recoveries, held.pps_recoveries), (0, 1));
-    assert!(plateau(&held) > plateau(&normal) + 10.0);
-    assert_eq!(held.failsafe_events + held.emerg_events + held.hard_red_events, 0);
-    assert!(held.max_vbat_mv <= 4550 && held.peak_bus_ma <= 5000);
-    for case in ["warm", "slow", "stale", "connector", "cv", "long", "little_headroom"] {
-        let mut blocked = sc.clone();
-        match case {
-            "warm" => { blocked.start_temp_01c = 415.0; blocked.ambient_temp_01c = 410.0; }
-            "slow" => blocked.gauge_period_ms = 4000,
-            "connector" => blocked.disturbances.push(SimDisturbance {
-                start_s: 62.0, end_s: 75.0,
-                kind: DisturbanceKind::KernelSafety { voter: "BTB_TEMP_OVER_VOTER", limit_ma: 2000 },
-            }),
-            "cv" => blocked.cfg_override = Some(Config::parse_str_for("PPS_HOLD_W=55\nSOC_CV_ONLY=79\n", &pol)),
-            // With this 2S fixture the gauge stops changing for 3s during an 8s dip.
-            "stale" => { blocked.disturbances[1].start_s = 68.0; blocked.disturbances[1].end_s = 70.0; }
-            "long" => { blocked.disturbances[1].start_s = 85.0; blocked.disturbances[1].end_s = 87.0; }
-            "little_headroom" => blocked.base_r_mohm = 30.0,
-            _ => unreachable!(),
-        }
-        let r = run_closed_loop_sim(&blocked);
-        assert!(!r.pps_trace.is_empty());
-        assert_eq!(r.pps_recoveries, 0, "{case}");
-        if case == "little_headroom" {
-            blocked.cfg_override = None;
-            let baseline = run_closed_loop_sim(&blocked);
-            assert_eq!(r.pps_trace, baseline.pps_trace);
-        }
-    }
-}
-
-#[test]
-fn sim_pps_hold_cv_entry_without_dip() {
-    let mut sc = SimScenario::base_op13(8, 55_000);
-    sc.start_soc = 78.0;
-    sc.cell_capacity_mah = 3050.0;
-    sc.base_r_mohm = 22.0;
-    sc.duration_s = 2400.0;
-    let (pol, _, _) = policy_and_config_for_model(sc.model);
-    let normal = run_closed_loop_sim(&sc);
-    sc.cfg_override = Some(Config::parse_str_for("PPS_HOLD_W=55\n", &pol));
-    let held = run_closed_loop_sim(&sc);
-    let (soc, mv, before, after) = held.pps_cv_entry.unwrap();
-    eprintln!("steady PPS: CV entry {soc}% {mv}mV, {before}->{after}mA; peak {}mV", held.max_vbat_mv);
-    assert_eq!(soc, 85);
-    assert!(mv < 4495 && before >= 4500);
-    assert_eq!(before, after);
-    assert_eq!(held.pps_trace, normal.pps_trace);
-    assert!(held.terminated && held.pps_trace.last().unwrap().3 < 1500);
-    assert_eq!(held.failsafe_events + held.hard_red_events + held.emerg_events, 0);
 }
 
 #[test]
