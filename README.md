@@ -1,8 +1,6 @@
-# 伏流 · VoltFlow · PJX110 PPS 55 W 与恒压充电控制
+# VoltFlow · PJX110 PPS 55 W and Constant-Voltage Charging Control
 
-> 伏流使用独立 ID `voltflow_pjx110`。首次迁移请备份配置、卸载旧 cvchg 和独立 PPS 模块，拔线重启后再安装。仅同 ID 升级可保留配置。
-
-**OnePlus Ace 3 Pro** · KernelSU · ARM64 · **Alpha.8 内测版** · `v1.0.0-alpha.8`
+**OnePlus Ace 3 Pro** · KernelSU · ARM64 · **Alpan.8 test release** · `v1.0.0-alpha.8`
 
 [下载已发布版本](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/download/v1.0.0-alpha.8/VoltFlow-PJX110-v1.0.0-alpha.8.zip) · [发布说明](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v1.0.0-alpha.8) · [历史版本](CHANGELOG.md) · [安装与恢复](产物/cvchg/PJX110.md) · [源码构建](BUILD-PJX110.md) · [开源许可](#上游与许可)
 
@@ -13,7 +11,7 @@
 
 当前测试版 versionCode=158。新装或重置时自动标定成功后启用 PPS 性能档。同 ID 升级保留已有配置。拔线后可在调参页一键应用性能档，不修改其他协议、温度和电压设置。
 
-**Alpha.7** 在首页显示 PPS 总线电压、内核限流、同值投票及电池端达到 42 W 和 45 W 的累计时长。内核限流值不能用作实测电流。模块支持单独设置 PPS 恒压电量门限。开启稳功率后，控制器会过滤单次总线电压下探，电压回升或电流上限降低时立即收紧请求。
+**Alpan.7** 在首页显示 PPS 总线电压、内核限流、同值投票及电池端达到 42 W 和 45 W 的累计时长。内核限流值不能用作实测电流。模块支持单独设置 PPS 恒压电量门限。开启稳功率后，控制器会过滤单次总线电压下探，电压回升或电流上限降低时立即收紧请求。
 
 首页显示最近两分钟内的电池包净功率曲线，以及连续监测时长、时间加权均值和采样峰值。拔线、切换协议或采样中断超过 10 秒会重置统计。限流提示根据控制阶段和电流上限推算，详细事件可查诊断日志。
 
@@ -38,7 +36,7 @@
 
 1. 备份原 `cvchg.conf`。若用过 PPS 刷分区模式，先按 [PPS 上游说明](https://github.com/qimaoww/PJX110-PPS-KSU) 恢复当前固件的原厂 DTBO。
 2. 卸载独立的 `PJX110_PPS_KSU`，禁用其他充电、温控或协议修改模块，拔掉 USB 线并重启。
-3. 用 KernelSU 安装上表中的模块 ZIP。请先备份并卸载旧 cvchg，拔线重启后再安装。新 ID 为 voltflow_pjx110，旧配置不会自动迁移。预检失败时请先排查原因，勿绕过检查。
+3. 用 KernelSU 安装上表中的模块 ZIP。请先备份并卸载旧 cvchg，拔线重启后再安装。预检失败时请先排查原因，勿绕过检查。
 4. 再次拔线重启。若带线启动，服务会等待拔线。先核对下方日志，确认启动顺序后再连接充电器。
 
 ## 如何确认生效
