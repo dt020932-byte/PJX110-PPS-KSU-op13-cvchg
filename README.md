@@ -1,6 +1,6 @@
 # PJX110 · PPS 55 W 与恒压充电控制
 
-**OnePlus Ace 3 Pro** · KernelSU · ARM64 · **Alpha.7（本地构建）** · `v2.4.3-pjx.1`
+**OnePlus Ace 3 Pro** · KernelSU · ARM64 · **Alpha.7** · `v2.4.3-pjx.1`
 
 [下载已发布版本](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/download/v2.4.3-pjx.1/cvchg-PJX110-v2.4.3-pjx.1.zip) · [发布说明](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v2.4.3-pjx.1) · [历史版本](CHANGELOG.md) · [安装与恢复](产物/cvchg/PJX110.md) · [源码构建](BUILD-PJX110.md) · [开源许可](#上游与许可)
 
