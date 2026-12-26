@@ -1,4 +1,8 @@
-# 欧加系（一加 / OPPO / 真我）多协议恒压充电控制模块 `cvchg`
+# PJX110 PPS 55W + cvchg v2.4.3-pjx.1（非官方整合版）
+
+仅适用一加 Ace 3 Pro，先读 [PJX110 安装、恢复与授权说明](产物/cvchg/PJX110.md) 和 [构建说明](BUILD-PJX110.md)。下文保留上游 v2.4.3 说明，通用机型、内核及电流范围以整合版说明为准。
+
+## 上游：欧加系（一加 / OPPO / 真我）多协议恒压充电控制模块 `cvchg`
 
 适用设备：支持搭载 `oplus_chg_v2` + `/proc/oplus-votable` 的欧加系高通（骁龙 8 Gen3-8 Elite Extreme Gen 6）与联发科（天玑 9300–9600）机型（ColorOS / OxygenOS / realme UI，KernelSU & Magisk）。当前版本 `v2.4.3`（`versionCode=153`）采用零硬编码机型表的运行时 DT + sysfs 全自动标定，配套云端 5 世代 KMI 自动编译内核负载模块。
 
