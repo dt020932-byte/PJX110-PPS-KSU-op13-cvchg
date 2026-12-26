@@ -6,8 +6,8 @@ case "$0" in
 esac
 MODDIR=$(cd "$_wdir/.." 2>/dev/null && pwd)
 if [ -z "$MODDIR" ] || [ ! -f "$MODDIR/module.prop" ]; then
-    [ -f /data/adb/modules/cvchg/module.prop ] && MODDIR=/data/adb/modules/cvchg
+    [ -f /data/adb/modules/voltflow_pjx110/module.prop ] && MODDIR=/data/adb/modules/voltflow_pjx110
 fi
-[ -n "$MODDIR" ] || MODDIR=/data/adb/modules/cvchg
+[ -n "$MODDIR" ] || MODDIR=/data/adb/modules/voltflow_pjx110
 export MODDIR
 exec "$MODDIR/bin/cvchg" webui "$@"

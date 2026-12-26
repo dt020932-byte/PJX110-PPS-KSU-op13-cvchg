@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var DEFAULT_MODULE_DIR = "/data/adb/modules/cvchg";
+  var DEFAULT_MODULE_DIR = "/data/adb/modules/voltflow_pjx110";
   var POLL_MS = 2500;
   var OP_TIMEOUT_MS = 25000;
   var CSV_NAME_RE = /^cvchg-run-[0-9]{1,20}\.csv(\.gz)?$/;
@@ -1088,7 +1088,7 @@
   function renderOverviewStatus(d, ctx) {
     if (d.DEVICE_MODEL) setText("modelText", d.DEVICE_MODEL);
     setText("verText", d.MOD_VERSION || "—");
-    setText("topBadge", d.MOD_VERSION ? ("cvchg " + d.MOD_VERSION) : "cvchg");
+    setText("topBadge", d.MOD_VERSION ? ("VoltFlow " + d.MOD_VERSION) : "VoltFlow");
 
     var ph = PHASE_MAP[d.CTL_PHASE] || { text: d.CTL_PHASE || "未知", cls: "offline" };
     var circleCls = ph.cls === "ok" ? "ok"
