@@ -27,3 +27,5 @@ ZIP_NAME=cvchg-PJX110-v2.4.3-pjx.1.zip ./src/build.sh --pack-only
 2026-12-25，在 `control/engine.rs`、`control/pid.rs` 和 `control/proto.rs` 中增加按反馈提前升流的逻辑，更新了配置、WebUI、日志与测试。`cargo test sim_pps_fast_ramp_waits_for_feedback -- --nocapture` 可重跑三组模拟。
 
 2026-12-26，在 `control/proto.rs` 按 VBUS 计算请求电流上限，`control/engine.rs` 处理短时协商降档引起的温控积分限幅。同步更新配置、WebUI、日志与测试。`cargo test pps_hold -- --nocapture` 可重跑稳功率、短时降档、高电量、温控退出及完整充电模拟。内核文件不变。
+
+Alpha.5 将 PPS 快速恢复窗口的电量上限从 85% 调至 90%，默认配置保持 85%。使用 `cargo test sim_pps_hold_to_90 -- --nocapture` 对比 85% 和 90% 门限。此测试按电池采样计算功率，使用 PJZ110 双串替代模型，不能代替 PJX110 实测。
