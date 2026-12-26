@@ -295,6 +295,14 @@
             </div>
             <button class="coui-switch-btn on" id="ppsSwitch" type="button" role="switch" aria-checked="true"><span class="coui-switch-thumb"></span></button>
           </div>
+          <div class="list-sep"></div>
+          <div class="switch-row">
+            <div class="switch-text">
+              <div class="switch-title-line"><span class="switch-title" id="ppsFastRampTitle">PPS 快速爬升（测试）</span></div>
+              <div class="switch-desc" id="ppsFastRampDesc">电量 10%–59%、电池温度 22°C 至不足 38°C 时，根据电流反馈将升流间隔最短缩至 1 秒。可能增加发热。</div>
+            </div>
+            <button class="coui-switch-btn" id="ppsFastRampSwitch" type="button" role="switch" aria-checked="false" aria-labelledby="ppsFastRampTitle" aria-describedby="ppsFastRampDesc"><span class="coui-switch-thumb"></span></button>
+          </div>
         </section>
 
         <div class="section-label">温控与高温保护</div>
@@ -330,6 +338,11 @@
           <label class="field-row" for="inPpsCapMax">
             <span class="field-text"><span class="field-title">PPS 封顶 PPS_CAP_MAX</span><span class="field-sub" id="ppsCapMaxSub">PJX110 · 500 – 5000 mA</span></span>
             <span class="field-input"><input id="inPpsCapMax" type="number" inputmode="numeric" step="100" min="500" max="5000"><em>mA</em></span>
+          </label>
+          <div class="list-sep"></div>
+          <label class="field-row" for="inPpsHoldW">
+            <span class="field-text"><span class="field-title">PPS 稳功率（测试）</span><span class="field-sub">0 关闭，30–55 W。按总线电压调整电流上限，温度高或接近满电时仍会降功率。</span></span>
+            <span class="field-input"><input id="inPpsHoldW" type="number" inputmode="numeric" step="1" min="0" max="55"><em>W</em></span>
           </label>
           <div class="list-sep"></div>
           <label class="field-row" for="inSvoocCapMax">
@@ -809,6 +822,6 @@
   </div>
 
   <div class="coui-toast" id="toast" role="status" aria-live="polite" hidden></div>
-  <script src="app.js?v=91"></script>
+  <script src="app.js?v=93"></script>
 </body>
 </html>

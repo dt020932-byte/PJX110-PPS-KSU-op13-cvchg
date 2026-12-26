@@ -12,7 +12,10 @@ use crate::control::pid::{
     COOL_TEMP_MAX_01C, CP_VBUS_CUT_MIN_INTERVAL_MS, CP_VBUS_CUT_PCT, CP_VBUS_FAST_POLL_MARGIN_MV,
     HW_TRIP_DERATE_PCT, LOW_TEMP_HOLD_01C, LOW_TEMP_RESUME_01C,
 };
-use crate::control::proto::{compute_pps_envelope, FastProto, PpsEnvContext, PpsEnvInput, TimerResetStrategy};
+use crate::control::proto::{
+    compute_pps_envelope, FastProto, PpsEnvContext, PpsEnvInput, TimerResetStrategy,
+    PPS_PRE_WARN_HIGH_R_MARGIN_MV,
+};
 use crate::control::thermal::{TfgGuardState, ThermalInput, ThermalState};
 use crate::control::thresholds::{
     compute_eff_thresholds_full, desired_ladder_mode, effective_temp_bounds_with_svooc,
@@ -364,6 +367,9 @@ pub struct ActiveSession {
     pub gauge: GaugeTracker,
     pub full_term: FullTermTracker,
     pub peak_tracker: SustainedPeakTracker,
+    // Prior negotiated limit and optional (drop time, pre-drop thermal limit).
+    pps_prev_cap: i64,
+    pps_dip: Option<(u64, i64)>,
     pub safety_shadow: KernelSafetyShadowTracker,
     pub saw_high_v: bool,
     pub tr_throttle: TrThrottleTracker,
@@ -399,6 +405,8 @@ impl ActiveSession {
             gauge,
             full_term: FullTermTracker::default(),
             peak_tracker: SustainedPeakTracker::default(),
+            pps_prev_cap: 0,
+            pps_dip: None,
             safety_shadow: KernelSafetyShadowTracker::default(),
             saw_high_v: false,
             tr_throttle: TrThrottleTracker::default(),
@@ -702,11 +710,14 @@ impl ControlEngine {
     }
 
     pub fn effective_cap_ma(&self) -> i64 {
-        match self.session.ovp_cap_ma {
+        let cap = match self.session.ovp_cap_ma {
             Some(ovp) if self.cap_current > 0 => self.cap_current.min(ovp.0),
             Some(ovp) => ovp.0,
             None => self.cap_current,
-        }
+        };
+        FastProto::from_chgtype(self.batt.charge_type).map_or(cap, |p| {
+            p.power_limit_ma(self.cfg.pps_hold_w, self.batt.wired_vbus_mv, cap)
+        })
     }
 
     pub fn temp_bounds(
@@ -1116,6 +1127,54 @@ impl ControlEngine {
         })
     }
 
+    /// A short drop in the negotiated PPS limit also clips the thermal PI state.
+    /// Restore only that lost headroom; never restore a current command directly.
+    fn track_pps_dip(&mut self, obs: &TickObs, ev: &mut Vec<TickEvent>) {
+        let cap = self.effective_cap_ma();
+        let high = self.v_high_ok();
+        let ChargePhase::Active(a) = &mut self.phase else { return };
+        let th = &mut self.session.thermal;
+        let now = obs.now_ms;
+        let safe = a.proto == FastProto::Pps && self.cfg.pps_hold_w > 0 && self.cfg.pps_enable == 1
+            && self.cap_valid && high && (6500..=11000).contains(&self.batt.wired_vbus_mv)
+            && !self.batt.discharging && self.batt.ibat_ma > 0
+            && (220..400).contains(&self.batt.batt_temp)
+            && self.batt.batt_temp.max(th.pred) < self.cfg.thermal_target - 25
+            && self.batt.vbat_mv >= 3000
+            // A brief adapter dip can depress the thermal ceiling even before CV.
+            // Respect earlier user cutoffs; never expedite at or above 85%.
+            && (1..self.cfg.soc_cv_only.min(85)).contains(&self.batt.ui_soc)
+            && self.batt.vbat_mv.saturating_add(a.gauge.dv_mv.max(0))
+                < self.eff.warn - PPS_PRE_WARN_HIGH_R_MARGIN_MV
+            && !a.cv_stage.is_cv_only() && !a.gauge.slow_mode && !a.gauge.stale
+            && !a.pid.freeze_raise && !a.pid.hw_trip.is_armed() && a.pid.ratchet.cap.is_none()
+            && !self.session.conservative_cell && self.session.ovp_cap_ma.is_none()
+            && self.session.drop_count == 0 && obs.kernel_safety.vote.is_none()
+            && !obs.kernel_safety.node_missing && obs.kernel_safety.malformed_lines == 0
+            && !self.session.tfg_guard.active && th.init && th.drop_ms == 0;
+        if !safe {
+            a.pps_dip = None;
+            a.pps_prev_cap = 0;
+            return;
+        }
+        if self.cap_current < a.pps_prev_cap && self.cap_current < th.ith_cur {
+            a.pps_dip.get_or_insert((now, th.ith_cur.min(a.target.0)));
+        }
+        a.pps_prev_cap = self.cap_current;
+        if let Some((since, prior)) = a.pps_dip {
+            if now.saturating_sub(since) > 15_000 {
+                a.pps_dip = None;
+            } else if self.cap_current >= prior && a.gauge.fresh {
+                a.pps_dip = None;
+                let restored = prior.min(cap);
+                if restored > th.ith_cur {
+                    Self::log(ev, format!("PPS_HOLD recovery {}->{}mA after {}ms", th.ith_cur, restored, now.saturating_sub(since)));
+                    th.ith_cur = restored;
+                }
+            }
+        }
+    }
+
     fn step_tfg_guard(
         &mut self,
         obs: &TickObs,
@@ -1363,6 +1422,10 @@ impl ControlEngine {
         let mut ev = Vec::new();
         let series_changed = cfg.cell_series != self.cell_series_cfg_last
             || new_policy.cell_series != self.policy.cell_series;
+        if let Some(a) = self.active_mut() {
+            a.pps_dip = None;
+            a.pps_prev_cap = 0;
+        }
         self.cfg = cfg;
         if series_changed {
             self.cell_series_cfg_last = self.cfg.cell_series;
@@ -2264,6 +2327,10 @@ impl ControlEngine {
         let ks_limit = Self::effective_kernel_safety(proto, obs);
         let (init_tgt, init_ceil) = self.compute_initial_target(proto, cv_stage, now, ks_limit);
         let eff_cap = self.effective_cap_ma();
+        if proto == FastProto::Pps && self.cfg.pps_hold_w > 0 {
+            Self::log(ev, format!("PPS_HOLD target={}W vbus={}mV cap={}mA",
+                self.cfg.pps_hold_w, self.batt.wired_vbus_mv, eff_cap));
+        }
         if let Some(a) = self.active_mut() {
             a.target = init_tgt;
             a.ceiling = init_ceil;
@@ -2383,8 +2450,9 @@ impl ControlEngine {
         }
 
         // Thermal ceiling, read-only T_FG soft-derate guard & HARD_RED check
-        let ceiling = self.run_thermal(now);
         let tfg_protect = self.step_tfg_guard(obs, &mut ev, eff_cap, self.cfg.derate_floor_ma);
+        self.track_pps_dip(obs, &mut ev);
+        let ceiling = self.run_thermal(now);
         let eff_thermal_ceil = match tfg_protect {
             Some(tc) => BusMa(ceiling.0.min(tc.0)),
             None => ceiling,
@@ -2546,7 +2614,20 @@ impl ControlEngine {
                 target: a.target,
                 last_written: a.last_written,
                 cool_mode,
+                fast_ramp_allowed: self.cfg.pps_fast_ramp == 1
+                    && self.cfg.pps_enable == 1
+                    && !self.session.conservative_cell
+                    && self.session.drop_count == 0
+                    && self.session.thermal.init
+                    && (220..380).contains(&self.batt.batt_temp)
+                    && self.session.thermal.pred < 380.min(self.cfg.thermal_target - 20),
             });
+            if a.pid.pps_hold.released_early && out.should_write && out.target_current.0 > pre_target {
+                Self::log(&mut ev, format!(
+                    "PPS_FAST_RAMP soc={} temp={} ibat_ibus={} target={} -> {}mA",
+                    self.batt.ui_soc, self.batt.batt_temp, ibat_ibus.0, pre_target, out.target_current.0
+                ));
+            }
             a.target = out.target_current;
             (
                 out,

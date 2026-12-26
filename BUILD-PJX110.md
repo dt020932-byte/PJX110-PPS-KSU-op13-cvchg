@@ -1,10 +1,10 @@
-# PJX110 整合版源码 · 2026-12-25
+# PJX110 整合版源码 · 2026-12-26
 
 来源和各组件许可证见 [PJX110.md](产物/cvchg/PJX110.md)。本版编译 Rust 用户态，内核文件使用两份未经修改的上游二进制。源码压缩包附带这两个固定输入及对应源码，便于离线重新打包；不要将 `.ko` 提交进 cvchg 仓库。
 
 ## 复建安装包
 
-建议下载 [v2.4.3-pjx.1 的配套源码包](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/download/v2.4.3-pjx.1/cvchg-PJX110-v2.4.3-pjx.1-source.zip)。若从 Git 仓库或 GitHub 自动生成的源码包开始，请按下方路径补齐两个 `.ko`。配套源码包保留打包时的文档与工作流，仓库已将该工作流归档到 `docs/upstream-build.yml`，不自动执行。
+建议使用同一次发布中的 `cvchg-PJX110-v2.4.3-pjx.1-source.zip`，按 `PJX110-SHA256SUMS.txt` 校验。若从 Git 仓库或 GitHub 自动生成的源码包开始，请按下方路径补齐两个 `.ko`。上游工作流归档于 `docs/upstream-build.yml`，不自动执行。
 
 Linux，Bash、Rust 1.90.0、Clippy、binutils、Python 3 + pyelftools、mksh、Node.js、zip、sha256sum。在解压后的源码根目录运行：
 
@@ -22,4 +22,8 @@ ZIP_NAME=cvchg-PJX110-v2.4.3-pjx.1.zip ./src/build.sh --pack-only
 
 ## 修改记录
 
-2026-12-25，在上游 cvchg v2.4.3 基础上：`src/rust/pjx.rs` 新增 PPS 动态加载，`main.rs`、`service.rs` 管理启动和写入顺序；`config.rs`、模块配置和 WebUI 限制 PPS 上限；`pjx_tests.rs`、`tests.rs` 覆盖匹配和状态验证。`control/replay.rs` 和 `tests.rs` 各有一处等价的 Clippy 清理。更新了安装脚本、打包脚本、版本与说明，充电决策引擎及内核源码未改。
+2026-12-25，pjx.1 在上游 cvchg v2.4.3 基础上：`src/rust/pjx.rs` 新增 PPS 动态加载，`main.rs`、`service.rs` 管理启动和写入顺序；`config.rs`、模块配置和 WebUI 限制 PPS 上限；`pjx_tests.rs`、`tests.rs` 覆盖匹配和状态验证。`control/replay.rs` 和 `tests.rs` 各有一处等价的 Clippy 清理。更新了安装脚本、打包脚本、版本与说明。
+
+2026-12-25，在 `control/engine.rs`、`control/pid.rs` 和 `control/proto.rs` 中增加按反馈提前升流的逻辑，更新了配置、WebUI、日志与测试。`cargo test sim_pps_fast_ramp_waits_for_feedback -- --nocapture` 可重跑三组模拟。
+
+2026-12-26，在 `control/proto.rs` 按 VBUS 计算请求电流上限，`control/engine.rs` 处理短时协商降档引起的温控积分限幅。同步更新配置、WebUI、日志与测试。`cargo test pps_hold -- --nocapture` 可重跑稳功率、短时降档、高电量、温控退出及完整充电模拟。内核文件不变。

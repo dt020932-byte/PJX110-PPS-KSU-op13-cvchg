@@ -1,6 +1,8 @@
-# PJX110 PPS 55W + cvchg v2.4.3-pjx.1（非官方整合版）
+# PJX110 PPS 55W + cvchg v2.4.3-pjx.1（非官方整合测试版）
 
 **仅适用一加 Ace 3 Pro，先读 [PJX110 安装、恢复与授权说明](PJX110.md)。** 下文保留上游文档。本版只带 6.1-android14-11-4k，PPS 上限 5000 mA；动态解锁需要禁用模块并重启才能撤销。
+
+本版另有 `PPS_HOLD_W` 和 `PPS_FAST_RAMP`（默认均为 0），使用方法见 [PPS 稳功率与快速爬升说明](PJX110.md)。下文上游参数中 PPS 的 6000 mA 范围不适用于本版。
 
 ## 上游：恒压充电控制模块 `cvchg`（KernelSU / Magisk）
 

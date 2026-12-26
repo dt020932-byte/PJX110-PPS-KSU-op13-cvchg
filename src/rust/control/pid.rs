@@ -552,6 +552,7 @@ pub struct RegInput<'a> {
     pub target: BusMa,
     pub last_written: BusMa,
     pub cool_mode: bool,
+    pub fast_ramp_allowed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -756,7 +757,14 @@ impl PidState {
             );
         }
 
-        if let Some(force_write) = self.pps_hold.should_hold(inp, adjust, dt_ms, self.ir_drop_hold) {
+        let fast_ramp = inp.fast_ramp_allowed
+            && !self.seen_warn_vbat
+            && !self.freeze_raise
+            && !self.hw_trip.is_armed()
+            && !vbus_near_warn
+            && self.ratchet.cap.is_none()
+            && self.dcir.effective_r_mohm(inp.cool_mode) < HIGH_R_CLEAR_MOHM;
+        if let Some(force_write) = self.pps_hold.should_hold(inp, adjust, dt_ms, self.ir_drop_hold, fast_ramp) {
             self.pps_floor.clear();
             return (
                 StageACandidate {

@@ -120,6 +120,7 @@
     ["ENGAGE_RESUME_TEMP",      "inEngageResumeTemp", "恢复阈值 RESUME_TEMP",     10, 475,   false],
     ["UFCS_CAP_MAX",            "inCapMax",           "UFCS_CAP_MAX",            1,  9100,  false],
     ["PPS_CAP_MAX",             "inPpsCapMax",        "PPS_CAP_MAX",             1,  5000,  false],
+    ["PPS_HOLD_W",              "inPpsHoldW",         "PPS 稳功率",               1,     0,  false],
     ["SVOOC_CAP_MAX",           "inSvoocCapMax",      "SVOOC_CAP_MAX",           1,  9100,  false],
     ["SOC_CV_ONLY",             "inSocCv",            "SOC_CV_ONLY",             1,  85,    false],
     ["VBAT_CV_ONLY",            "inVbatCv",           "VBAT_CV_ONLY",            1,  4560,  false],
@@ -158,6 +159,7 @@
     ["UFCS_ENABLE",        "ufcsSwitch",        1],
     ["VOOC_ENABLE",        "voocSwitch",        1],
     ["PPS_ENABLE",         "ppsSwitch",         1],
+    ["PPS_FAST_RAMP",      "ppsFastRampSwitch", 0],
     ["TIMER_RESET_ENABLE", "timerResetSwitch",  1],
     ["SHELL_TEMP_INJECT",  "shellInjectSwitch", 1],
     ["BYPASS_FORCE_BUCK",  "bypassBuckSwitch",  0],
@@ -483,6 +485,11 @@
       return null;
     }
     // 前端先按 min/max 预校验，避免无效值下发后端
+    if (id === "inPpsHoldW" && n !== 0 && (n < 30 || n > 55 || !Number.isInteger(n))) {
+      toast("PPS 稳功率请填 30–55 的整数，填 0 关闭");
+      el.focus();
+      return null;
+    }
     var mn = el.min !== "" ? Number(el.min) : NaN;
     var mx = el.max !== "" ? Number(el.max) : NaN;
     if (isFinite(mn) && n < mn) { toast(label + " 不能小于 " + el.min); try { el.focus(); } catch (e) {} return null; }
@@ -2155,6 +2162,8 @@
       var l = lines[i];
       if (!l) continue;
       if (f === "events") {
+        if (l.indexOf("PPS_FAST_RAMP ") !== -1) { filtered.push(l); continue; }
+        if (l.indexOf("PPS_HOLD ") !== -1) { filtered.push(l); continue; }
         if (/ENGAGE|RE-ENGAGE|CAP |CV_ONLY|CV_UNLATCH|HIGH_SOC_GENTLE_RAMP|HIGH_TEMP_RELEASE|HIGH_TEMP_HOLD|HIGH_TEMP_BOOT_HOLD|HIGH_TEMP_RESUME|LOW_TEMP_RELEASE|LOW_TEMP_HOLD|LOW_TEMP_RESUME|HIGH_R_MODE|IR_DROP_HOLD|KERNEL_SAFETY|TFG_PROTECT|ADSP_VOOC_ASSIST|TIMER_RESET|TR_VERIFY|TR_LATCH|SVOOC_TR_VERIFY|SVOOC_TR_LATCH|PPS_FLOOR_RELIEF|TERMINATE|DONE_FULL_RESUME|WARM_HOOK|FULL_HOOK|LADDER_HOOK|LADDER_MV|PDO_HOOK|SVOOC_FULL_HOOK|SVOOC_WARM_HOOK|PLC_BYPASS|PLC_RESUME|SHELL_INJECT|BYPASS_FORCE_BUCK|BUS_DROP|DROP_RESET|DROP_DECAY|FAILSAFE|SOFT_CAP_LOCKED|HARD_RED|EMERG|PROTO_SWITCH|PROTO_LOST|UFCS_ENABLE|VOOC_ENABLE|PPS_ENABLE|ALL_PROTOCOLS_DISABLED|STOP_AND_CLEAR|CONTROLLER_PANIC|start /.test(l)) filtered.push(l);
       } else if (f === "warn") {
         if (/FAILSAFE|SOFT_CAP_LOCKED|HARD_RED|EMERG|BUS_DROP|DROP_GATE|drop limit|HIGH_TEMP_RELEASE|HIGH_TEMP_HOLD|HIGH_TEMP_BOOT_HOLD|LOW_TEMP_RELEASE|LOW_TEMP_HOLD|HIGH_R_MODE|IR_DROP_HOLD|KERNEL_SAFETY|TFG_PROTECT|ADSP_VOOC_ASSIST_RELEASE|LADDER_HOOK_DEAD|ALL_PROTOCOLS_DISABLED|STOP_AND_CLEAR|CONTROLLER_PANIC|PANIC|FAIL|ERROR|MISSING|REPLUG|RELEASE_ALL|CLEANUP|PROTO_LOST|TR_LATCH|SVOOC_TR_LATCH|TIMER_RESET_GRACE_EXPIRED/.test(l)) filtered.push(l);
@@ -3064,6 +3073,7 @@
     onEl("ufcsSwitch", "click", function () { handleProtoSwitchClick("ufcsSwitch"); });
     onEl("voocSwitch", "click", function () { handleProtoSwitchClick("voocSwitch"); });
     onEl("ppsSwitch", "click", function () { handleProtoSwitchClick("ppsSwitch"); });
+    onEl("ppsFastRampSwitch", "click", function () { togglePendingSwitch("ppsFastRampSwitch"); });
     onEl("timerResetSwitch", "click", function () { togglePendingSwitch("timerResetSwitch"); });
     onEl("shellInjectSwitch", "click", function () {
       if (!state.status || state.status.CAPS_SHELL_INJECT === "0" || state.status.SHELL_INJECT_NODE_OK === "0") return;

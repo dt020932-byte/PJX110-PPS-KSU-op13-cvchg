@@ -423,6 +423,10 @@ impl SimScenario {
 
 #[derive(Clone, Debug, Default)]
 struct SimReport {
+    // Time, simulated bus watts, VBUS mV, requested mA, advertised mW.
+    pps_trace: Vec<(f64, f64, i64, i64, i64)>,
+    pps_cv_entry: Option<(i64, i64, i64, i64)>, // SOC, cell mV, previous and current bus mA
+    pps_recoveries: usize,
     ticks: usize,
     sim_secs: f64,
     start_soc: i64,
@@ -437,6 +441,8 @@ struct SimReport {
     peak_bus_ma: i64,
     min_engaged_target_ma: i64,
     ramp_to_80pct_cap_s: Option<f64>,
+    ramp_to_4a_s: Option<f64>,
+    fast_raises: usize,
     engage_count: usize,
     reengage_count: usize,
     failsafe_events: usize,
@@ -1126,6 +1132,15 @@ fn run_closed_loop_sim(sc: &SimScenario) -> SimReport {
                 plant.enqueue_cmd(now_ms, vooc_curr_ma as f64, sc);
             }
             ControlOut::Active { proto, bus_ma, .. } => {
+                if proto == FastProto::Pps {
+                    if snap.cv_only && rep.pps_cv_entry.is_none() {
+                        if let Some(&(_, _, _, prev_ma, _)) = rep.pps_trace.last() {
+                            rep.pps_cv_entry = Some((batt.ui_soc, batt.vbat_mv, prev_ma, bus_ma));
+                        }
+                    }
+                    rep.pps_trace.push((sim_s, plant.actual_vbus_mv * plant.actual_bus_ma / 1e6,
+                        obs.batt.as_ref().unwrap().wired_vbus_mv, bus_ma, adp_mw));
+                }
                 assert!(bus_ma >= 0, "Active bus_ma must never be negative: {}", bus_ma);
                 if proto == FastProto::Svooc {
                     assert!(
@@ -1200,6 +1215,10 @@ fn run_closed_loop_sim(sc: &SimScenario) -> SimReport {
                             if engage_start_s.is_none() {
                                 *engage_start_s = Some(sim_s);
                             }
+                        } else if msg.starts_with("PPS_HOLD recovery ") {
+                            rep.pps_recoveries += 1;
+                        } else if msg.starts_with("PPS_FAST_RAMP ") {
+                            rep.fast_raises += 1;
                         } else if msg.starts_with("FAILSAFE latch ") {
                             rep.failsafe_latches += 1;
                         } else if msg.starts_with("HIGH_TEMP_RESUME ") {
@@ -1240,6 +1259,9 @@ fn run_closed_loop_sim(sc: &SimScenario) -> SimReport {
             }
             let ibus = engine.ibat_ibus().0;
             rep.peak_bus_ma = rep.peak_bus_ma.max(ibus);
+            if ibus >= 4000 && rep.ramp_to_4a_s.is_none() {
+                rep.ramp_to_4a_s = engage_start_s.map(|t| sim_s - t);
+            }
             rep.min_engaged_target_ma = rep.min_engaged_target_ma.min(a.target.0);
             if rep.ramp_to_80pct_cap_s.is_none() && eff_cap > 0 {
                 if let Some(t0) = engage_start_s {
@@ -1338,6 +1360,260 @@ fn sim_01_op13_100w_ufcs_ramp_throttle_timer_reset_and_terminate() {
     assert!(rep.end_soc > rep.start_soc, "100W UFCS must gain SOC");
     assert!(rep.terminated, "must cleanly terminate full charge, rep={:?}", rep);
     assert_eq!(rep.final_phase, "done_full");
+}
+
+#[test]
+fn pps_hold_respects_lower_limits() {
+    for mv in [0, 5000, 6500, 7999, 8051, 9000, 9999, 11000, 11001, 12000] {
+        for cap in [0, 2000, 5000] {
+            assert_eq!(FastProto::Pps.power_limit_ma(0, mv, cap), cap);
+            assert_eq!(FastProto::Ufcs.power_limit_ma(40, mv, cap), cap);
+            assert_eq!(FastProto::Svooc.power_limit_ma(40, mv, cap), cap);
+            for watts in 30..=55 {
+                let ma = FastProto::Pps.power_limit_ma(watts, mv, cap);
+                assert!(ma <= cap && ma * mv <= watts * 1_000_000, "{watts}W @ {mv}mV: {ma}mA");
+                if mv < 6500 { assert!(ma * 11000 <= watts * 1_000_000); }
+            }
+        }
+    }
+}
+
+#[test]
+fn sim_pps_hold_watts() {
+    let mut sc = SimScenario::base_op13(8, 55_000);
+    sc.start_soc = 40.0;
+    sc.cell_capacity_mah = 3050.0;
+    sc.duration_s = 240.0;
+    let (pol, _, _) = policy_and_config_for_model(sc.model);
+    sc.cfg_override = Some(Config::parse_str_for("PPS_HOLD_W=40\n", &pol));
+    let steady = run_closed_loop_sim(&sc);
+    let mut count = 0;
+    for &(s, w, v, ma, _) in &steady.pps_trace {
+        if s >= 30.0 {
+            assert!(v * ma <= 40_000_000, "{s}s: {v}mV {ma}mA");
+            assert!((39.4..=40.5).contains(&w), "{s}s: {w}W");
+            count += 1;
+        }
+    }
+    assert!(count > 100);
+    assert_eq!(steady.failsafe_events + steady.hard_red_events + steady.emerg_events, 0);
+}
+
+#[test]
+fn sim_pps_hold_short_derate() {
+    let mut sc = SimScenario::base_op13(8, 55_000);
+    sc.start_soc = 30.0;
+    sc.cell_capacity_mah = 3050.0;
+    sc.duration_s = 180.0;
+    let (pol, _, _) = policy_and_config_for_model(sc.model);
+    for (start_s, power_mw) in [(60.0, 33_000), (68.0, 55_000)] {
+        sc.disturbances.push(SimDisturbance { start_s, end_s: start_s + 2.0,
+            kind: DisturbanceKind::SwitchProto { proto: 8, power_mw } });
+    }
+    let normal = run_closed_loop_sim(&sc);
+    sc.cfg_override = Some(Config::parse_str_for("PPS_HOLD_W=55\n", &pol));
+    let hold = run_closed_loop_sim(&sc);
+    let metrics = |rep: &SimReport| {
+        let mut recovery = None;
+        let mut above_40 = 0.0;
+        let mut low_hits = 0;
+        for pair in rep.pps_trace.windows(2) {
+            let (s, w, _, ma, mw) = pair[0];
+            assert!(ma <= 5000);
+            if mw == 33_000 { assert!(ma <= 3000); low_hits += 1; }
+            if s >= 68.0 && w >= 40.0 {
+                recovery.get_or_insert(s - 68.0);
+                above_40 += pair[1].0 - s;
+            }
+        }
+        assert!(low_hits >= 4);
+        assert_eq!(rep.failsafe_events + rep.hard_red_events + rep.emerg_events + rep.bus_drop_events, 0);
+        (recovery.unwrap(), above_40)
+    };
+    let (before, base) = metrics(&normal);
+    let (after, held) = metrics(&hold);
+    assert_eq!((normal.pps_recoveries, hold.pps_recoveries), (0, 1));
+    eprintln!("40W recovery {before} -> {after}s, time >=40W {base} -> {held}s, max dC {} -> {}", normal.max_temp_01c, hold.max_temp_01c);
+    assert!(after < 15.0 && held > base + 30.0);
+
+    for case in ["long", "warm", "cv", "connector", "slow"] {
+        let mut blocked = sc.clone();
+        match case {
+            "long" => {
+                blocked.disturbances[1].start_s = 85.0;
+                blocked.disturbances[1].end_s = 87.0;
+            }
+            "warm" => { blocked.start_temp_01c = 415.0; blocked.ambient_temp_01c = 410.0; }
+            "cv" => blocked.start_soc = 86.0,
+            "connector" => blocked.disturbances.push(SimDisturbance {
+                start_s: 62.0, end_s: 75.0,
+                kind: DisturbanceKind::KernelSafety { voter: "BTB_TEMP_OVER_VOTER", limit_ma: 2000 },
+            }),
+            "slow" => blocked.gauge_period_ms = 4000,
+            _ => unreachable!(),
+        }
+        let report = run_closed_loop_sim(&blocked);
+        assert_eq!(report.pps_recoveries, 0, "{case}");
+        assert!(!report.pps_trace.is_empty(), "{case}");
+        if case == "connector" {
+            assert!(report.saw_kernel_safety_win);
+            for &(s, _, _, ma, _) in &report.pps_trace {
+                if (63.0..74.0).contains(&s) { assert!(ma <= 2000); }
+            }
+        }
+    }
+}
+
+#[test]
+fn sim_pps_hold_high_soc() {
+    let mut sc = SimScenario::base_op13(8, 55_000);
+    sc.start_soc = 78.0;
+    sc.cell_capacity_mah = 3050.0;
+    sc.base_r_mohm = 22.0;
+    sc.duration_s = 180.0;
+    for (start_s, power_mw) in [(60.0, 33_000), (64.0, 55_000)] {
+        sc.disturbances.push(SimDisturbance { start_s, end_s: start_s + 2.0,
+            kind: DisturbanceKind::SwitchProto { proto: 8, power_mw } });
+    }
+    let (pol, _, _) = policy_and_config_for_model(sc.model);
+    let normal = run_closed_loop_sim(&sc);
+    sc.cfg_override = Some(Config::parse_str_for("PPS_HOLD_W=55\n", &pol));
+    let held = run_closed_loop_sim(&sc);
+    let plateau = |r: &SimReport| r.pps_trace.windows(2)
+        .filter(|p| p[0].0 >= 64.0 && p[0].1 >= 40.0)
+        .map(|p| p[1].0 - p[0].0).sum::<f64>();
+    eprintln!("78% start: >=40W {} -> {}s, peak {} -> {}mV, {} -> {}dC, final {} -> {}%",
+        plateau(&normal), plateau(&held), normal.max_vbat_mv, held.max_vbat_mv,
+        normal.max_temp_01c, held.max_temp_01c, normal.end_soc, held.end_soc);
+    assert_eq!((normal.pps_recoveries, held.pps_recoveries), (0, 1));
+    assert!(plateau(&held) > plateau(&normal) + 10.0);
+    assert_eq!(held.failsafe_events + held.emerg_events + held.hard_red_events, 0);
+    assert!(held.max_vbat_mv <= 4550 && held.peak_bus_ma <= 5000);
+    for case in ["warm", "slow", "stale", "connector", "cv", "long", "little_headroom"] {
+        let mut blocked = sc.clone();
+        match case {
+            "warm" => { blocked.start_temp_01c = 415.0; blocked.ambient_temp_01c = 410.0; }
+            "slow" => blocked.gauge_period_ms = 4000,
+            "connector" => blocked.disturbances.push(SimDisturbance {
+                start_s: 62.0, end_s: 75.0,
+                kind: DisturbanceKind::KernelSafety { voter: "BTB_TEMP_OVER_VOTER", limit_ma: 2000 },
+            }),
+            "cv" => blocked.cfg_override = Some(Config::parse_str_for("PPS_HOLD_W=55\nSOC_CV_ONLY=79\n", &pol)),
+            // With this 2S fixture the gauge stops changing for 3s during an 8s dip.
+            "stale" => { blocked.disturbances[1].start_s = 68.0; blocked.disturbances[1].end_s = 70.0; }
+            "long" => { blocked.disturbances[1].start_s = 85.0; blocked.disturbances[1].end_s = 87.0; }
+            "little_headroom" => blocked.base_r_mohm = 30.0,
+            _ => unreachable!(),
+        }
+        let r = run_closed_loop_sim(&blocked);
+        assert!(!r.pps_trace.is_empty());
+        assert_eq!(r.pps_recoveries, 0, "{case}");
+        if case == "little_headroom" {
+            blocked.cfg_override = None;
+            let baseline = run_closed_loop_sim(&blocked);
+            assert_eq!(r.pps_trace, baseline.pps_trace);
+        }
+    }
+}
+
+#[test]
+fn sim_pps_hold_cv_entry_without_dip() {
+    let mut sc = SimScenario::base_op13(8, 55_000);
+    sc.start_soc = 78.0;
+    sc.cell_capacity_mah = 3050.0;
+    sc.base_r_mohm = 22.0;
+    sc.duration_s = 2400.0;
+    let (pol, _, _) = policy_and_config_for_model(sc.model);
+    let normal = run_closed_loop_sim(&sc);
+    sc.cfg_override = Some(Config::parse_str_for("PPS_HOLD_W=55\n", &pol));
+    let held = run_closed_loop_sim(&sc);
+    let (soc, mv, before, after) = held.pps_cv_entry.unwrap();
+    eprintln!("steady PPS: CV entry {soc}% {mv}mV, {before}->{after}mA; peak {}mV", held.max_vbat_mv);
+    assert_eq!(soc, 85);
+    assert!(mv < 4495 && before >= 4500);
+    assert_eq!(before, after);
+    assert_eq!(held.pps_trace, normal.pps_trace);
+    assert!(held.terminated && held.pps_trace.last().unwrap().3 < 1500);
+    assert_eq!(held.failsafe_events + held.hard_red_events + held.emerg_events, 0);
+}
+
+#[test]
+fn sim_pps_hold_thermal_release() {
+    let mut sc = SimScenario::base_op13(8, 55_000);
+    sc.start_soc = 25.0;
+    sc.start_temp_01c = 380.0;
+    sc.ambient_temp_01c = 350.0;
+    sc.duration_s = 180.0;
+    sc.disturbances.push(SimDisturbance {
+        start_s: 20.0, end_s: 170.0,
+        kind: DisturbanceKind::ExternalHeatRate { d_temp_01c_per_s: 2.4 },
+    });
+    let (pol, _, _) = policy_and_config_for_model(sc.model);
+    sc.cfg_override = Some(Config::parse_str_for("PPS_HOLD_W=55\n", &pol));
+    let rep = run_closed_loop_sim(&sc);
+    assert!(rep.high_temp_releases > 0 && rep.pps_recoveries == 0);
+    assert!(rep.pps_trace.iter().any(|p| p.3 > 4000));
+    assert!(rep.pps_trace.last().unwrap().3 < 3000);
+}
+
+#[test]
+fn sim_pps_hold_full_cycle() {
+    let mut sc = SimScenario::base_op13(8, 55_000);
+    sc.start_soc = 20.0;
+    sc.cell_capacity_mah = 3050.0;
+    sc.duration_s = 4200.0;
+    let (pol, _, _) = policy_and_config_for_model(sc.model);
+    for w in [0, 40, 55] {
+        sc.cfg_override = Some(Config::parse_str_for(&format!("PPS_HOLD_W={w}\n"), &pol));
+        let rep = run_closed_loop_sim(&sc);
+        let plateau = rep.pps_trace.windows(2).filter(|p| p[0].1 >= 39.4)
+            .map(|p| p[1].0 - p[0].0).sum::<f64>();
+        eprintln!("{w}W setting: >=39.4W {plateau}s, peak {}mV {}dC, final SOC {}%, terminated {}", rep.max_vbat_mv, rep.max_temp_01c, rep.end_soc, rep.terminated);
+        assert!(plateau > 300.0 && rep.max_vbat_mv <= 4570);
+        assert!(rep.terminated && rep.end_soc >= 98);
+        assert_eq!(rep.failsafe_events + rep.hard_red_events + rep.emerg_events, 0);
+        assert!(rep.pps_trace.last().unwrap().3 < 1500);
+    }
+}
+
+#[test]
+fn sim_pps_fast_ramp_waits_for_feedback() {
+    // Surrogate 2S battery; compare identical runs, not a PJX110 calibration.
+    let mut sc = SimScenario::base_op13(8, 55_000);
+    sc.cell_capacity_mah = 3050.0;
+    sc.start_soc = 30.0;
+    sc.duration_s = 600.0;
+    sc.cp_vbus_ovp_mv = 10_000.0;
+    let (policy, _, _) = policy_and_config_for_model(sc.model);
+    // Transport + PPS stepper leave ~400 ms of rise time in the first
+    // gauge sample. Only the 2500 mA/s fixture can follow a 1 A step then.
+    for slew in [700.0, 1200.0, 2500.0] {
+        sc.adapter.rise_slew_ma_s = slew;
+        sc.cfg_override = None;
+        let normal = run_closed_loop_sim(&sc);
+        sc.cfg_override = Some(Config::parse_str_for("PPS_FAST_RAMP=1\n", &policy));
+        let fast = run_closed_loop_sim(&sc);
+        eprintln!("slew={slew} mA/s: 4A {:?} -> {:?}, max mV {} -> {}, max dC {} -> {}", normal.ramp_to_4a_s, fast.ramp_to_4a_s, normal.max_vbat_mv, fast.max_vbat_mv, normal.max_temp_01c, fast.max_temp_01c);
+        assert!(fast.peak_bus_ma <= 5000 && fast.max_vbat_mv < policy.failsafe.0);
+        assert_eq!(fast.failsafe_events + fast.hard_red_events + fast.emerg_events + fast.cp_ovp_trips + fast.bus_drop_events, 0);
+        assert!(fast.max_temp_01c <= normal.max_temp_01c + 2);
+        if slew == 2500.0 {
+            assert!(fast.fast_raises > 0);
+            assert!(fast.ramp_to_4a_s.unwrap() < normal.ramp_to_4a_s.unwrap());
+        } else {
+            assert_eq!(fast.fast_raises, 0);
+            assert_eq!(fast.ramp_to_4a_s.unwrap(), normal.ramp_to_4a_s.unwrap());
+        }
+        assert_eq!(normal.fast_raises, 0);
+    }
+    sc.duration_s = 12.0;
+    for (soc, temp) in [(60.0, 320.0), (30.0, 400.0), (30.0, 200.0)] {
+        sc.start_soc = soc;
+        sc.start_temp_01c = temp;
+        let rep = run_closed_loop_sim(&sc);
+        assert_eq!(rep.engage_count, 1);
+        assert_eq!(rep.fast_raises, 0);
+    }
 }
 
 #[test]
