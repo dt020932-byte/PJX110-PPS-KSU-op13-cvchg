@@ -295,6 +295,14 @@
             </div>
             <button class="coui-switch-btn on" id="ppsSwitch" type="button" role="switch" aria-checked="true"><span class="coui-switch-thumb"></span></button>
           </div>
+          <div class="list-sep"></div>
+          <div class="switch-row">
+            <div class="switch-text">
+              <div class="switch-title-line"><span class="switch-title" id="ppsFastRampTitle">PPS 快速爬升（测试）</span></div>
+              <div class="switch-desc" id="ppsFastRampDesc">电量 10%–59%、电池温度 22°C 至不足 38°C 时，根据电流反馈将升流间隔最短缩至 1 秒。可能增加发热。</div>
+            </div>
+            <button class="coui-switch-btn" id="ppsFastRampSwitch" type="button" role="switch" aria-checked="false" aria-labelledby="ppsFastRampTitle" aria-describedby="ppsFastRampDesc"><span class="coui-switch-thumb"></span></button>
+          </div>
         </section>
 
         <div class="section-label">温控与高温保护</div>
@@ -809,6 +817,6 @@
   </div>
 
   <div class="coui-toast" id="toast" role="status" aria-live="polite" hidden></div>
-  <script src="app.js?v=91"></script>
+  <script src="app.js?v=92"></script>
 </body>
 </html>

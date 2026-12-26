@@ -32,6 +32,7 @@ pub struct Config {
     pub ufcs_enable: u8,
     pub vooc_enable: u8,
     pub pps_enable: u8,
+    pub pps_fast_ramp: u8,
     /// SVOOC(14) acceleration switch (default 1 = integrated; hidden conf override 0 = stock bypass):
     /// - AP VOOCPHY devices: un-stepping + 100mA CC/CV + 49.5°C WARM + thermal PI + shell inject.
     /// - Qualcomm ADSP devices: AP-side `VOOC_CURR` thermal PI (anti-windup, non-increasing at SOC>=76%)
@@ -106,6 +107,7 @@ impl Config {
             ufcs_enable: 1,
             vooc_enable: 1,
             pps_enable: 1,
+            pps_fast_ramp: 0,
             svooc_cv_enable: 1,
             ufcs_cap_max: policy.ufcs_cap_max.0,
             pps_cap_max: policy.pps_cap_max.0.min(crate::pjx::PPS_MAX_MA),
@@ -189,6 +191,7 @@ impl Config {
             "UFCS_ENABLE" => self.ufcs_enable = parse_bool(val)?,
             "VOOC_ENABLE" => self.vooc_enable = parse_bool(val)?,
             "PPS_ENABLE" => self.pps_enable = parse_bool(val)?,
+            "PPS_FAST_RAMP" => self.pps_fast_ramp = parse_bool(val)?,
             "SVOOC_CV_ENABLE" => self.svooc_cv_enable = parse_bool(val)?,
             "TIMER_RESET_ENABLE" => self.timer_reset_enable = parse_bool(val)?,
             "FULL_HOOK_ENABLE" => self.full_hook_enable = parse_bool(val)?,
@@ -489,6 +492,9 @@ impl Config {
         if self.pps_enable > 1 {
             return err("invalid_value", "PPS_ENABLE");
         }
+        if self.pps_fast_ramp > 1 {
+            return err("invalid_value", "PPS_FAST_RAMP");
+        }
         if self.svooc_cv_enable > 1 {
             return err("invalid_value", "SVOOC_CV_ENABLE");
         }
@@ -624,7 +630,7 @@ impl Config {
 
     pub fn emit_cfg_kv(&self) -> String {
         let mut s = String::with_capacity(1152);
-        let pairs: [(&str, i64); 48] = [
+        let pairs = [
             ("CFG_THERMAL_TARGET", self.thermal_target),
             ("CFG_DERATE_FLOOR_MA", self.derate_floor_ma),
             ("CFG_SHELL_TEMP_INJECT", self.shell_temp_inject as i64),
@@ -635,6 +641,7 @@ impl Config {
             ("CFG_UFCS_ENABLE", self.ufcs_enable as i64),
             ("CFG_VOOC_ENABLE", self.vooc_enable as i64),
             ("CFG_PPS_ENABLE", self.pps_enable as i64),
+            ("CFG_PPS_FAST_RAMP", self.pps_fast_ramp as i64),
             ("CFG_SVOOC_CV_ENABLE", self.svooc_cv_enable as i64),
             ("CFG_FULL_HOOK_ENABLE", self.full_hook_enable as i64),
             ("CFG_LADDER_HOOK_ENABLE", self.ladder_hook_enable as i64),
@@ -974,6 +981,8 @@ pub fn render_default_conf_for_policy(policy: &DevicePolicy) -> String {
          UFCS_ENABLE={ufcs_enable}\n\
          VOOC_ENABLE={vooc_enable}\n\
          PPS_ENABLE={pps_enable}\n\
+         # PPS 快速爬升（测试）：仅低电量且电流已跟上时缩短等待\n\
+         PPS_FAST_RAMP={pps_fast_ramp}\n\
          # SVOOC_CV_ENABLE={svooc_cv_enable}  # 默认 1 随 VOOC_ENABLE 统一启用；仅排障需旁路交还原厂 SVOOC 时手改为 0\n\
          \n\
          # ---- 壳温注入（默认开启 + 电池温度门控；仅写 shell_back/emul_temp，低温保持原厂、高温/拔线/退出写 0 还原）----\n\
@@ -1058,6 +1067,7 @@ pub fn render_default_conf_for_policy(policy: &DevicePolicy) -> String {
         ufcs_enable = cfg.ufcs_enable,
         vooc_enable = cfg.vooc_enable,
         pps_enable = cfg.pps_enable,
+        pps_fast_ramp = cfg.pps_fast_ramp,
         svooc_cv_enable = cfg.svooc_cv_enable,
         shell_temp_inject = cfg.shell_temp_inject,
         shell_temp_inject_val = cfg.shell_temp_inject_val,

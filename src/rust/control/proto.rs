@@ -363,12 +363,12 @@ impl FastProto {
 pub struct PpsHoldGuard {
     pub env_hold_elapsed_ms: u64,
     pub ramp_settle_ms: u64,
+    pub released_early: bool,
 }
 
 impl PpsHoldGuard {
     pub fn clear(&mut self) {
-        self.env_hold_elapsed_ms = 0;
-        self.ramp_settle_ms = 0;
+        *self = Self::default();
     }
 
     /// PPS hysteresis band (mA) below `eff.warn` in normal room-temp conditions.
@@ -392,7 +392,9 @@ impl PpsHoldGuard {
         adjust: i64,
         dt_ms: i64,
         ir_drop_hold: bool,
+        fast_ramp: bool,
     ) -> Option<bool> {
+        self.released_early = false;
         if inp.proto != FastProto::Pps {
             self.clear();
             return None;
@@ -450,15 +452,39 @@ impl PpsHoldGuard {
             && target == inp.last_written.0;
         if zone1_settle && self.ramp_settle_ms > 0 {
             let next = self.ramp_settle_ms.saturating_add(dt_ms as u64);
+            // End only the open-CC wait early, after two 500 ms kernel steps
+            // and a fresh rise into the kernel's cell-current deadband.
+            // The armed timer starts at 1 (0 means inactive).
             if next < PPS_RAMP_SETTLE_MS {
-                self.ramp_settle_ms = next;
-                return Some(false);
+                if !(fast_ramp && next > 1000 && Self::tracking_target(inp)) {
+                    self.ramp_settle_ms = next;
+                    return Some(false);
+                }
+                self.released_early = true;
             }
             self.ramp_settle_ms = 0;
         } else if adjust <= 0 || vbat >= inp.eff.warn || pps_env > 0 {
             self.ramp_settle_ms = 0;
         }
         None
+    }
+
+    fn tracking_target(inp: &RegInput<'_>) -> bool {
+        let g = inp.gauge;
+        let tolerance = inp.series.cell_to_bus(CellMa(PPS_KERNEL_DEADBAND_CELL_MA), true).0;
+        inp.v_high_ok && is_cp_vbus_in_11v_band(inp.vbus_mv)
+            && (10..60).contains(&inp.soc)
+            && (3400..inp.eff.setpoint - 250).contains(&inp.vbat.0)
+            && inp.vbat.0 < inp.eff.warn - PPS_PRE_WARN_HIGH_R_MARGIN_MV
+            && inp.cfg.ramp_coarse_ma > 0
+            && inp.target.0 < inp.cap.0 * inp.cfg.ramp_coarse_below_pct / 100
+            && inp.cap.0 <= crate::pjx::PPS_MAX_MA
+            && inp.thermal_ceil.0 >= inp.cap.0
+            && inp.tfg_protect.is_none()
+            && inp.kernel_safety.map_or(true, |v| v.0 >= inp.cap.0)
+            && g.fresh && g.seen_fresh && !g.stale && g.has_ibus_sample
+            && g.dt_ms <= 1500 && g.di_ibus > 0 && (0..=55).contains(&g.dv_mv)
+            && (inp.target.0 - tolerance..=inp.target.0).contains(&inp.ibat_ibus.0)
     }
 
     /// Arm Zone-1 open-CC settle window right after an upward PPS raise step.

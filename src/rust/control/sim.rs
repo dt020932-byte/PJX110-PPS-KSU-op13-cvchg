@@ -437,6 +437,8 @@ struct SimReport {
     peak_bus_ma: i64,
     min_engaged_target_ma: i64,
     ramp_to_80pct_cap_s: Option<f64>,
+    ramp_to_4a_s: Option<f64>,
+    fast_raises: usize,
     engage_count: usize,
     reengage_count: usize,
     failsafe_events: usize,
@@ -1200,6 +1202,8 @@ fn run_closed_loop_sim(sc: &SimScenario) -> SimReport {
                             if engage_start_s.is_none() {
                                 *engage_start_s = Some(sim_s);
                             }
+                        } else if msg.starts_with("PPS_FAST_RAMP ") {
+                            rep.fast_raises += 1;
                         } else if msg.starts_with("FAILSAFE latch ") {
                             rep.failsafe_latches += 1;
                         } else if msg.starts_with("HIGH_TEMP_RESUME ") {
@@ -1240,6 +1244,9 @@ fn run_closed_loop_sim(sc: &SimScenario) -> SimReport {
             }
             let ibus = engine.ibat_ibus().0;
             rep.peak_bus_ma = rep.peak_bus_ma.max(ibus);
+            if ibus >= 4000 && rep.ramp_to_4a_s.is_none() {
+                rep.ramp_to_4a_s = engage_start_s.map(|t| sim_s - t);
+            }
             rep.min_engaged_target_ma = rep.min_engaged_target_ma.min(a.target.0);
             if rep.ramp_to_80pct_cap_s.is_none() && eff_cap > 0 {
                 if let Some(t0) = engage_start_s {
@@ -1338,6 +1345,46 @@ fn sim_01_op13_100w_ufcs_ramp_throttle_timer_reset_and_terminate() {
     assert!(rep.end_soc > rep.start_soc, "100W UFCS must gain SOC");
     assert!(rep.terminated, "must cleanly terminate full charge, rep={:?}", rep);
     assert_eq!(rep.final_phase, "done_full");
+}
+
+#[test]
+fn sim_pps_fast_ramp_waits_for_feedback() {
+    // Surrogate 2S battery; compare identical runs, not a PJX110 calibration.
+    let mut sc = SimScenario::base_op13(8, 55_000);
+    sc.cell_capacity_mah = 3050.0;
+    sc.start_soc = 30.0;
+    sc.duration_s = 600.0;
+    sc.cp_vbus_ovp_mv = 10_000.0;
+    let (policy, _, _) = policy_and_config_for_model(sc.model);
+    // Transport + PPS stepper leave ~400 ms of rise time in the first
+    // gauge sample. Only the 2500 mA/s fixture can follow a 1 A step then.
+    for slew in [700.0, 1200.0, 2500.0] {
+        sc.adapter.rise_slew_ma_s = slew;
+        sc.cfg_override = None;
+        let normal = run_closed_loop_sim(&sc);
+        sc.cfg_override = Some(Config::parse_str_for("PPS_FAST_RAMP=1\n", &policy));
+        let fast = run_closed_loop_sim(&sc);
+        eprintln!("slew={slew} mA/s: 4A {:?} -> {:?}, max mV {} -> {}, max dC {} -> {}", normal.ramp_to_4a_s, fast.ramp_to_4a_s, normal.max_vbat_mv, fast.max_vbat_mv, normal.max_temp_01c, fast.max_temp_01c);
+        assert!(fast.peak_bus_ma <= 5000 && fast.max_vbat_mv < policy.failsafe.0);
+        assert_eq!(fast.failsafe_events + fast.hard_red_events + fast.emerg_events + fast.cp_ovp_trips + fast.bus_drop_events, 0);
+        assert!(fast.max_temp_01c <= normal.max_temp_01c + 2);
+        if slew == 2500.0 {
+            assert!(fast.fast_raises > 0);
+            assert!(fast.ramp_to_4a_s.unwrap() < normal.ramp_to_4a_s.unwrap());
+        } else {
+            assert_eq!(fast.fast_raises, 0);
+            assert_eq!(fast.ramp_to_4a_s.unwrap(), normal.ramp_to_4a_s.unwrap());
+        }
+        assert_eq!(normal.fast_raises, 0);
+    }
+    sc.duration_s = 12.0;
+    for (soc, temp) in [(60.0, 320.0), (30.0, 400.0), (30.0, 200.0)] {
+        sc.start_soc = soc;
+        sc.start_temp_01c = temp;
+        let rep = run_closed_loop_sim(&sc);
+        assert_eq!(rep.engage_count, 1);
+        assert_eq!(rep.fast_raises, 0);
+    }
 }
 
 #[test]

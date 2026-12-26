@@ -1,13 +1,19 @@
 # 一加 Ace 3 Pro（PJX110）｜PPS 55W 与恒压充电控制（测试版）
 
-**PJX110-PPS-KSU + op13-cvchg** · KernelSU 非官方整合版 · `v2.4.3-pjx.1`
+**PJX110-PPS-KSU + op13-cvchg** · KernelSU 非官方整合测试版 · `v2.4.3-pjx.2`
 
 一个模块完成两步：开机后先在内存中启用 PPS 55W 档位，确认生效后，再启动 cvchg 的恒压与温控服务。无需另装 PPS 模块，不刷写 DTBO，不改写原厂充电驱动文件。
 
-**[下载测试版](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v2.4.3-pjx.1)** · [安装与恢复](产物/cvchg/PJX110.md) · [构建说明](BUILD-PJX110.md) · [上游与许可](#上游与许可)
+**[安装与恢复](产物/cvchg/PJX110.md)** · [构建说明](BUILD-PJX110.md) · [上游与许可](#上游与许可) · [上一版 pjx.1](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v2.4.3-pjx.1)
 
 > [!WARNING]
-> **整合版尚未在手机上验证。** 已通过 116 项 Rust 测试和模拟环境下的启动流程检查。实际内核加载、协议协商、功率和温升仍需实机确认。修改内核充电路径可能导致重启、过热或硬件损坏。先备份数据，确认会使用 KernelSU 安全模式；首次测试请全程看护。
+> **整合版尚未在手机上验证。** 已通过 118 项 Rust 测试。实际内核加载、协议协商、功率和温升仍需实机确认。修改内核充电路径可能导致重启、过热或硬件损坏。先备份数据，确认会使用 KernelSU 安全模式；首次测试请全程看护。
+
+## pjx.2：PPS 快速爬升（测试）
+
+默认关闭。拔线后进入 WebUI → 调参 → 快充协议，打开「PPS 快速爬升（测试）」并保存。重新插线，确认协议为 PPS。电量 10%–59%、电池温度 ≥22°C 且 <38°C 时，如果电压、温控和电流反馈满足条件，升流等待可由约 2 秒缩到约 1 秒。日志中的 `PPS_FAST_RAMP soc=` 表示一次提前升流请求。关闭开关并保存即可恢复普通节奏。原有 cvchg 温区调整与壳温注入机制仍存在，温控与原厂有差异。
+
+在双串电池替代模型中，从接管到估算电流达到 4 A，响应最快的一组用时从 5 秒降到 3 秒，另外两组分别保持 5 秒和 6 秒。该模拟只用于比较控制策略，不能预测 PJX110 的总充电时间。
 
 ## 安装前核对
 
@@ -22,11 +28,11 @@
 
 ## 下载与安装
 
-| Release 文件 | 用途 |
+| 配套文件 | 用途 |
 | --- | --- |
-| [`cvchg-PJX110-v2.4.3-pjx.1.zip`](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/download/v2.4.3-pjx.1/cvchg-PJX110-v2.4.3-pjx.1.zip) | **在 KernelSU 中安装这个 ZIP** |
-| [`PJX110-SHA256SUMS.txt`](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/download/v2.4.3-pjx.1/PJX110-SHA256SUMS.txt) | 校验安装包与配套源码包 |
-| [`cvchg-PJX110-v2.4.3-pjx.1-source.zip`](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/download/v2.4.3-pjx.1/cvchg-PJX110-v2.4.3-pjx.1-source.zip) | 配套源码、许可证和两个上游 `.ko` 文件，供复建使用 |
+| `cvchg-PJX110-v2.4.3-pjx.2.zip` | **在 KernelSU 中安装这个 ZIP** |
+| `PJX110-pjx.2-SHA256SUMS.txt` | 校验安装包与配套源码包 |
+| `cvchg-PJX110-v2.4.3-pjx.2-source.zip` | 配套源码、许可证和两个上游 `.ko` 文件，供复建使用 |
 
 1. 备份原 `cvchg.conf`。若用过 PPS 刷分区模式，先按 [PPS 上游说明](https://github.com/qimaoww/PJX110-PPS-KSU) 恢复当前固件的原厂 DTBO。
 2. 卸载独立的 `PJX110_PPS_KSU`，禁用其他充电、温控或协议修改模块，拔掉 USB 线并重启。

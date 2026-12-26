@@ -2546,7 +2546,20 @@ impl ControlEngine {
                 target: a.target,
                 last_written: a.last_written,
                 cool_mode,
+                fast_ramp_allowed: self.cfg.pps_fast_ramp == 1
+                    && self.cfg.pps_enable == 1
+                    && !self.session.conservative_cell
+                    && self.session.drop_count == 0
+                    && self.session.thermal.init
+                    && (220..380).contains(&self.batt.batt_temp)
+                    && self.session.thermal.pred < 380.min(self.cfg.thermal_target - 20),
             });
+            if a.pid.pps_hold.released_early && out.should_write && out.target_current.0 > pre_target {
+                Self::log(&mut ev, format!(
+                    "PPS_FAST_RAMP soc={} temp={} ibat_ibus={} target={} -> {}mA",
+                    self.batt.ui_soc, self.batt.batt_temp, ibat_ibus.0, pre_target, out.target_current.0
+                ));
+            }
             a.target = out.target_current;
             (
                 out,

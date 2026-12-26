@@ -249,6 +249,7 @@ impl PidTestExt for PidState {
             dt_ms,
             target: BusMa(target_current),
             last_written: BusMa(last_written_ma),
+            fast_ramp_allowed: false,
             cool_mode: ctx.cool_mode,
         });
         LegacyPidOut {
@@ -1480,6 +1481,45 @@ fn test_ufcs_ramp_suppresses_low_v_kd_and_mid_coarse() {
 }
 
 #[test]
+fn pps_early_raise_needs_fresh_feedback_and_unrestricted_current() {
+    let cfg = Config::parse_str_for("PPS_FAST_RAMP=1", &DevicePolicy::op13_baseline());
+    let eff = compute_eff_thresholds(&cfg, 8);
+    let mut gauge = GaugeTracker::default();
+    gauge.update_sample(CellMv(3925), CellMa(1500), CellSeries::S2, true, 1000);
+    gauge.update_sample(CellMv(3965), CellMa(2400), CellSeries::S2, true, 2000);
+    let ready = RegInput {
+        cfg: &cfg, eff: &eff, gauge: &gauge, proto: FastProto::Pps,
+        series: CellSeries::S2, vbat: CellMv(3965), vbus_mv: 8100,
+        ibat_ibus: BusMa(2400), soc: 35, discharging: false, v_high_ok: true,
+        cv_only: false, cap: BusMa(5000), tfg_protect: None, thermal_ceil: BusMa(5000),
+        pps_env: None, kernel_safety: None, dt_ms: 1000, target: BusMa(2500),
+        last_written: BusMa(2500), cool_mode: false, fast_ramp_allowed: true,
+    };
+    let step = |input: RegInput<'_>| {
+        let mut pid = PidState::default();
+        pid.pps_hold.ramp_settle_ms = 1;
+        pid.step(&input).target_current.0
+    };
+    assert_eq!(step(ready), 3500);
+    let stale = GaugeTracker { fresh: false, ..gauge.clone() };
+    for blocked in [
+        RegInput { dt_ms: 999, ..ready },
+        RegInput { fast_ramp_allowed: false, ..ready },
+        RegInput { gauge: &stale, ..ready },
+        RegInput { ibat_ibus: BusMa(2299), ..ready },
+        RegInput { ibat_ibus: BusMa(2501), ..ready },
+        RegInput { thermal_ceil: BusMa(4200), ..ready },
+        RegInput { tfg_protect: Some(BusMa(3500)), ..ready },
+        RegInput { kernel_safety: Some(BusMa(3000)), ..ready },
+        RegInput { soc: 9, ..ready },
+        RegInput { soc: 60, ..ready },
+    ] {
+        assert_eq!(step(blocked), 2500, "{blocked:?}");
+    }
+    assert_eq!(step(RegInput { thermal_ceil: BusMa(1800), ..ready }), 1800);
+}
+
+#[test]
 fn test_pps_low_v_lookahead_hold_and_jitter_immunity() {
     let cfg = Config::default();
     let eff = compute_eff_thresholds(&cfg, 8);
@@ -2121,6 +2161,7 @@ fn test_op13_pjz110_snapshot_zero_regression() {
             "CFG_UFCS_ENABLE=1\n",
             "CFG_VOOC_ENABLE=1\n",
             "CFG_PPS_ENABLE=1\n",
+            "CFG_PPS_FAST_RAMP=0\n",
             "CFG_SVOOC_CV_ENABLE=1\n",
             "CFG_FULL_HOOK_ENABLE=1\n",
             "CFG_LADDER_HOOK_ENABLE=1\n",
@@ -2358,6 +2399,13 @@ fn test_phase1b_seven_virtual_device_simulation_matrix() {
         assert_eq!(check_conf_file(&env).0, 0);
 
         // PJX110 55W profile: manual values above 5 A must be rejected.
+        for value in [1, 0] {
+            let (rc, msg) = dispatch_webui(&env, &["set_conf".into(), format!("PPS_FAST_RAMP={value}")]);
+            assert_eq!(rc, 0, "{msg}");
+            let (_, status) = dispatch_webui(&env, &["status".into()]);
+            assert!(status.contains(&format!("CFG_PPS_FAST_RAMP={value}\n")));
+        }
+        assert_ne!(dispatch_webui(&env, &["set_conf".into(), "PPS_FAST_RAMP=2".into()]).0, 0);
         let (rc_cap_ok, out_cap_ok) = dispatch_webui(&env, &["set_conf".into(), "PPS_CAP_MAX=5000".into()]);
         assert_eq!(rc_cap_ok, 0, "manual PPS_CAP_MAX=5000 must be allowed: {}", out_cap_ok);
         let (rc_cap_hi, out_cap_hi) = dispatch_webui(&env, &["set_conf".into(), "PPS_CAP_MAX=5001".into()]);
@@ -5433,6 +5481,7 @@ fn test_audit_fixes_failsafe_failclosed_last_written_and_single_observe() {
             dt_ms: 1000,
             target: BusMa(2000),
             last_written: BusMa(2000),
+            fast_ramp_allowed: false,
             cool_mode: false,
         });
         assert!(
@@ -6665,6 +6714,7 @@ fn test_universal_cp_vbus_headroom_and_hw_trip_protection() {
             dt_ms: 1000,
             target: BusMa(5500),
             last_written: BusMa(5500),
+            fast_ramp_allowed: false,
             cool_mode: false,
         })
     };
@@ -6841,6 +6891,7 @@ fn test_high_soc_coarse_lead_guards_and_calm_ocv_failsafe_recover() {
             dt_ms: 1000,
             target: BusMa(target),
             last_written: BusMa(target),
+            fast_ramp_allowed: false,
             cool_mode: false,
         })
     };
@@ -8173,6 +8224,7 @@ fn test_pps_stop_brake_series_scaling_and_vbus_floor_guard() {
             dt_ms: 500,
             target: BusMa(target),
             last_written: BusMa(target),
+            fast_ramp_allowed: false,
             cool_mode: false,
         }
     }
