@@ -2827,7 +2827,7 @@ fn sim_pps_hold_to_90() {
     for r in [8., 12., 22., 30.] {
         sc.base_r_mohm = r;
         for cutoff in [85, 90] {
-            sc.cfg_override = Some(Config::parse_str_for(&format!("PPS_HOLD_W=55\nSOC_CV_ONLY={cutoff}\n"), &pol));
+            sc.cfg_override = Some(Config::parse_str_for(&format!("PPS_HOLD_W=55\nPPS_SOC_CV_ONLY={cutoff}\n"), &pol));
             let rep = run_closed_loop_sim(&sc);
             let duration = |w| rep.pps_pack.windows(2)
                 .filter(|p| p[0].0 >= 62. && p[0].1 < 90 && p[0].2 >= w)
@@ -2846,4 +2846,35 @@ fn sim_pps_hold_to_90() {
                 duration(42.), duration(45.), rep.max_vbat_mv);
         }
     }
+}
+
+#[test]
+fn pps_cv_isolated_and_backward_compatible() {
+    let (pol, _, _) = policy_and_config_for_model("PJZ110");
+    for (value, expected) in [(0, 79), (90, 90), (73, 73), (91, 79), (-1, 79)] {
+        let cfg = Config::parse_str_for(&format!("SOC_CV_ONLY=79\nPPS_SOC_CV_ONLY={value}\n"), &pol);
+        assert_eq!(FastProto::Pps.cv_soc(&cfg), expected);
+        assert_eq!(FastProto::Ufcs.cv_soc(&cfg), 79);
+        assert_eq!(FastProto::Svooc.cv_soc(&cfg), 79);
+    }
+}
+
+#[test]
+fn pps_rejects_single_sample_vbus_dips() {
+    let p = FastProto::Pps;
+    let mut prev = 9050;
+    let mut raw = Vec::new();
+    let mut filtered = Vec::new();
+    for mv in [9050, 8990, 9050, 8990, 9050, 8990, 8990, 9200] {
+        raw.push(p.power_limit_ma(40, mv, 5000));
+        filtered.push(p.stable_power_cap(40, mv, prev, 5000));
+        assert!(filtered.last() <= raw.last());
+        prev = mv;
+    }
+    let changes = |v: &[i64]| v.windows(2).filter(|w| w[0] != w[1]).count();
+    assert_eq!((changes(&raw), changes(&filtered)), (6, 2));
+    assert_eq!(filtered[6..], raw[6..]);
+    assert_eq!(p.stable_power_cap(40, 8900, 9000, 3000), 3000);
+    assert_eq!(p.stable_power_cap(40, 0, 9000, 5000), 3636);
+    assert_eq!(p.stable_power_cap(0, 8900, 9000, 5000), 5000);
 }

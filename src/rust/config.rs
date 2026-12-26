@@ -41,6 +41,7 @@ pub struct Config {
     pub ufcs_cap_max: i64,
     pub pps_cap_max: i64,
     pub pps_hold_w: i64,
+    pub pps_soc_cv_only: i64,
     pub svooc_cap_max: i64,
     pub soc_cv_only: i64,
     pub vbat_cv_only: i64,
@@ -113,6 +114,7 @@ impl Config {
             ufcs_cap_max: policy.ufcs_cap_max.0,
             pps_cap_max: policy.pps_cap_max.0.min(crate::pjx::PPS_MAX_MA),
             pps_hold_w: 0,
+            pps_soc_cv_only: 0,
             svooc_cap_max: policy.svooc_cap_max().0,
             soc_cv_only: 85,
             vbat_cv_only: policy.setpoint.0,
@@ -208,6 +210,7 @@ impl Config {
             "UFCS_CAP_MAX" | "CAP_MAX" => self.ufcs_cap_max = parse_num(val)?,
             "PPS_CAP_MAX" => self.pps_cap_max = parse_num(val)?,
             "PPS_HOLD_W" => self.pps_hold_w = parse_num(val)?,
+            "PPS_SOC_CV_ONLY" => self.pps_soc_cv_only = parse_num(val)?,
             "SVOOC_CAP_MAX" => self.svooc_cap_max = parse_num(val)?,
             "SOC_CV_ONLY" => self.soc_cv_only = parse_num(val)?,
             "VBAT_CV_ONLY" => self.vbat_cv_only = parse_num(val)?,
@@ -346,6 +349,7 @@ impl Config {
         if !(500..=SVOOC_CAP_MAX_LIMIT).contains(&self.svooc_cap_max) {
             self.svooc_cap_max = policy.svooc_cap_max().0;
         }
+        if !(0..=90).contains(&self.pps_soc_cv_only) { self.pps_soc_cv_only = 0; }
         if self.soc_cv_only > 100 {
             self.soc_cv_only = 85;
         }
@@ -555,6 +559,7 @@ impl Config {
         if !(500..=SVOOC_CAP_MAX_LIMIT).contains(&self.svooc_cap_max) {
             return err("invalid_value", "SVOOC_CAP_MAX");
         }
+        if !(0..=90).contains(&self.pps_soc_cv_only) { return err("invalid_value", "PPS_SOC_CV_ONLY"); }
         if self.soc_cv_only > 100 || !(4000..=4600).contains(&self.vbat_cv_only) {
             return err("invalid_value", "CV_ONLY");
         }
@@ -657,6 +662,7 @@ impl Config {
             ("CFG_UFCS_CAP_MAX", self.ufcs_cap_max),
             ("CFG_PPS_CAP_MAX", self.pps_cap_max),
             ("CFG_PPS_HOLD_W", self.pps_hold_w),
+            ("CFG_PPS_SOC_CV_ONLY", self.pps_soc_cv_only),
             ("CFG_SVOOC_CAP_MAX", self.svooc_cap_max),
             ("CFG_SOC_CV_ONLY", self.soc_cv_only),
             ("CFG_VBAT_CV_ONLY", self.vbat_cv_only),
@@ -1017,6 +1023,7 @@ pub fn render_default_conf_for_policy(policy: &DevicePolicy) -> String {
          PPS_CAP_MAX={pps_cap_max}\n\
          # PPS 稳功率：0 关闭，30..55 W；受协议、电流及温压限制\n\
          PPS_HOLD_W={pps_hold_w}\n\
+         PPS_SOC_CV_ONLY={pps_soc_cv_only}\n\
          # SVOOC_CAP_MAX={svooc_cap_max}  # SVOOC 11V 总线 IBUS 上限（500..12700，100mA 步进）\n\
          # MAX_REENGAGE={max_reengage}\n\
          \n\
@@ -1091,6 +1098,7 @@ pub fn render_default_conf_for_policy(policy: &DevicePolicy) -> String {
         ufcs_cap_max = cfg.ufcs_cap_max,
         pps_cap_max = cfg.pps_cap_max,
         pps_hold_w = cfg.pps_hold_w,
+        pps_soc_cv_only = cfg.pps_soc_cv_only,
         svooc_cap_max = cfg.svooc_cap_max,
         max_reengage = cfg.max_reengage,
         series_str = series_str,

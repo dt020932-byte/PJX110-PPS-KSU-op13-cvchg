@@ -667,7 +667,7 @@ impl PidState {
 
         self.ratchet.step_recovery(
             inp,
-            inp.cv_only && inp.soc >= inp.cfg.soc_cv_only,
+            inp.cv_only && inp.soc >= inp.proto.cv_soc(inp.cfg),
             self.ir_drop_hold,
             vbus_recover_blocked,
         );

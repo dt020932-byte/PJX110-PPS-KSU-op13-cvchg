@@ -369,6 +369,7 @@ pub struct ActiveSession {
     pub peak_tracker: SustainedPeakTracker,
     // Prior negotiated limit and optional (drop time, pre-drop thermal limit).
     pps_prev_cap: i64,
+    pps_prev_vbus: i64,
     pps_dip: Option<(u64, i64)>,
     pub safety_shadow: KernelSafetyShadowTracker,
     pub saw_high_v: bool,
@@ -406,6 +407,7 @@ impl ActiveSession {
             full_term: FullTermTracker::default(),
             peak_tracker: SustainedPeakTracker::default(),
             pps_prev_cap: 0,
+            pps_prev_vbus: 0,
             pps_dip: None,
             safety_shadow: KernelSafetyShadowTracker::default(),
             saw_high_v: false,
@@ -716,7 +718,8 @@ impl ControlEngine {
             None => self.cap_current,
         };
         FastProto::from_chgtype(self.batt.charge_type).map_or(cap, |p| {
-            p.power_limit_ma(self.cfg.pps_hold_w, self.batt.wired_vbus_mv, cap)
+            let prev = self.active().map_or(0, |a| a.pps_prev_vbus);
+            p.stable_power_cap(self.cfg.pps_hold_w, self.batt.wired_vbus_mv, prev, cap)
         })
     }
 
@@ -1143,7 +1146,7 @@ impl ControlEngine {
             && self.batt.vbat_mv >= 3000
             // A brief adapter dip can depress the thermal ceiling even before CV.
             // Respect earlier user cutoffs; never expedite at or above 90%.
-            && (1..self.cfg.soc_cv_only.min(90)).contains(&self.batt.ui_soc)
+            && (1..a.proto.cv_soc(&self.cfg).min(90)).contains(&self.batt.ui_soc)
             && self.batt.vbat_mv.saturating_add(a.gauge.dv_mv.max(0))
                 < self.eff.warn - PPS_PRE_WARN_HIGH_R_MARGIN_MV
             && !a.cv_stage.is_cv_only() && !a.gauge.slow_mode && !a.gauge.stale
@@ -1255,12 +1258,12 @@ impl ControlEngine {
     }
 
     fn update_cv_stage(&mut self, ev: &mut Vec<TickEvent>, initial_engage: bool) {
-        let Some(stage) = self.active().map(|a| a.cv_stage) else { return };
+        let Some((stage, cutoff)) = self.active().map(|a| (a.cv_stage, a.proto.cv_soc(&self.cfg))) else { return };
         let (vbat, soc) = (self.batt.vbat_mv, self.batt.ui_soc);
 
         match stage {
             CvStage::CvOnly { mut unlock_hits } => {
-                if soc < self.cfg.soc_cv_only && vbat < self.eff.setpoint - 30 {
+                if soc < cutoff && vbat < self.eff.setpoint - 30 {
                     unlock_hits = unlock_hits.saturating_add(1);
                     if unlock_hits >= 10 {
                         if let Some(a) = self.active_mut() {
@@ -1270,7 +1273,7 @@ impl ControlEngine {
                             ev,
                             format!(
                                 "CV_UNLATCH soc={} < {} vbat={} < {} -> resume raise",
-                                soc, self.cfg.soc_cv_only, vbat, self.eff.setpoint - 30
+                                soc, cutoff, vbat, self.eff.setpoint - 30
                             ),
                         );
                         return;
@@ -1285,7 +1288,7 @@ impl ControlEngine {
             CvStage::Ramp | CvStage::HighSocGentleRamp => {
                 let enter_cv = if vbat >= self.eff.vbat_cv_only {
                     true
-                } else if soc >= self.cfg.soc_cv_only {
+                } else if soc >= cutoff {
                     if initial_engage && vbat < self.eff.stop {
                         if let Some(a) = self.active_mut() {
                             a.cv_stage = CvStage::HighSocGentleRamp;
@@ -1315,7 +1318,7 @@ impl ControlEngine {
                 let new_tgt = {
                     let ChargePhase::Active(a) = &mut self.phase else { unreachable!() };
                     a.cv_stage = CvStage::CvOnly { unlock_hits: 0 };
-                    if soc >= self.cfg.soc_cv_only {
+                    if soc >= cutoff {
                         a.pid.ratchet.clear_unlocked();
                     }
                     if !initial_engage {
@@ -1473,14 +1476,14 @@ impl ControlEngine {
         Self::log(
             &mut ev,
             format!(
-                "cvchg {} (Rust / {} {} soc={} kmi={} profile={}) start DRY_RUN={} thermal_tgt={} floor={} setpoint={} pps_sp={} pps_clamp={} fv={} red={} failsafe={} hold={} max_temp={} resume_temp={} cv_soc={} cv_vbat={} ufcs={} vooc={} pps={} svooc_cv={}(ap={}) bypass_buck={} ladder={}/+{}mv full_hook={} ufcs_cap={} pps_cap={} svooc_cap={} div={}",
+                "cvchg {} (Rust / {} {} soc={} kmi={} profile={}) start DRY_RUN={} thermal_tgt={} floor={} setpoint={} pps_sp={} pps_clamp={} fv={} red={} failsafe={} hold={} max_temp={} resume_temp={} cv_soc={} pps_cv_soc={} cv_vbat={} ufcs={} vooc={} pps={} svooc_cv={}(ap={}) bypass_buck={} ladder={}/+{}mv full_hook={} ufcs_cap={} pps_cap={} svooc_cap={} div={}",
                 MODULE_VERSION, self.policy.model, self.policy.cell_series.as_str(),
                 self.policy.soc_vendor.as_str(), self.policy.kmi_key, self.policy.profile_label,
                 u8::from(obs.dry_run), self.cfg.thermal_target, self.cfg.derate_floor_ma,
                 self.cfg.setpoint, self.cfg.pps_setpoint, self.policy.pps_no_ladder_clamp.0,
                 self.cfg.fv_target, self.cfg.hard_red, self.cfg.failsafe,
                 self.cfg.failsafe_hold_ticks, tb.engage_max.0, tb.engage_resume.0,
-                self.cfg.soc_cv_only, self.cfg.vbat_cv_only, self.cfg.ufcs_enable,
+                self.cfg.soc_cv_only, FastProto::Pps.cv_soc(&self.cfg), self.cfg.vbat_cv_only, self.cfg.ufcs_enable,
                 self.cfg.vooc_enable, self.cfg.pps_enable, self.cfg.svooc_cv_enable,
                 u8::from(self.caps.has_ap_voocphy), self.cfg.bypass_force_buck,
                 self.cfg.ladder_hook_enable, self.cfg.ladder_mv_margin, self.cfg.full_hook_enable,
@@ -1706,6 +1709,10 @@ impl ControlEngine {
             return Some(self.finish_tick(obs, std::mem::take(ev), 2000, false));
         };
         self.fetch_fail = 0;
+        let prior = self.batt.wired_vbus_mv;
+        if let Some(a) = self.active_mut() {
+            a.pps_prev_vbus = if a.proto == FastProto::Pps { prior } else { 0 };
+        }
         self.batt = *b;
         if tlog {
             Self::log(
@@ -1949,7 +1956,7 @@ impl ControlEngine {
             self.cfg.failsafe,
             self.cfg.failsafe_hold_ticks,
             self.cfg.derate_floor_ma,
-            self.cfg.soc_cv_only,
+            self.active()?.proto.cv_soc(&self.cfg),
             self.cfg.gauge_rate,
         );
         let (dis, vbat, soc) = (self.batt.discharging, self.batt.vbat_mv, self.batt.ui_soc);
@@ -3008,7 +3015,7 @@ impl ControlEngine {
         } else {
             BusMa(dec.target.0.max(300).min(req.eff_cap.max(300)))
         };
-        let perm_cv = req.cv_only && self.batt.ui_soc >= self.cfg.soc_cv_only;
+        let perm_cv = req.cv_only && self.batt.ui_soc >= self.active().expect("active").proto.cv_soc(&self.cfg);
         let (locked_now, episodes, locked, soft_cap) = {
             let a = self.active_mut().expect("active");
             a.target = new_tgt;

@@ -2168,6 +2168,7 @@ fn test_op13_pjz110_snapshot_zero_regression() {
             "CFG_UFCS_CAP_MAX=9100\n",
             "CFG_PPS_CAP_MAX=5000\n",
             "CFG_PPS_HOLD_W=0\n",
+            "CFG_PPS_SOC_CV_ONLY=0\n",
             "CFG_SVOOC_CAP_MAX=9100\n",
             "CFG_SOC_CV_ONLY=85\n",
             "CFG_VBAT_CV_ONLY=4560\n",
@@ -2407,6 +2408,13 @@ fn test_phase1b_seven_virtual_device_simulation_matrix() {
             assert!(status.contains(&format!("CFG_PPS_FAST_RAMP={value}\n")));
         }
         assert_ne!(dispatch_webui(&env, &["set_conf".into(), "PPS_FAST_RAMP=2".into()]).0, 0);
+        for value in [90, 91, -1, 0] {
+            let (rc, msg) = dispatch_webui(&env, &["set_conf".into(), format!("PPS_SOC_CV_ONLY={value}")]);
+            assert_eq!(rc == 0, matches!(value, 0..=90), "{msg}");
+            let (_, status) = dispatch_webui(&env, &["status".into()]);
+            let expected = if value == 0 { 0 } else { 90 };
+            assert!(status.contains(&format!("CFG_PPS_SOC_CV_ONLY={expected}\n")));
+        }
         for w in [30, 42, 55, 0, 29, 56, -1] {
             let (rc, msg) = dispatch_webui(&env, &["set_conf".into(), format!("PPS_HOLD_W={w}")]);
             assert_eq!(rc == 0, matches!(w, 0 | 30..=55), "{msg}");
