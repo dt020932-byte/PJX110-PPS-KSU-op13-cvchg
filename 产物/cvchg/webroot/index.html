@@ -341,7 +341,7 @@
           </label>
           <div class="list-sep"></div>
           <label class="field-row" for="inPpsHoldW">
-            <span class="field-text"><span class="field-title">PPS 稳功率（测试）</span><span class="field-sub">0 关闭，30–55 W。按总线电压调整电流上限，温度高或接近满电时仍会降功率。</span></span>
+            <span class="field-text"><span class="field-title">PPS 稳功率（测试）</span><span class="field-sub">0 关闭，30–55 W。限制总线输入请求。短暂降档后最多加快恢复至 90% 前，受下方 CV 电量门限和温压保护限制。</span></span>
             <span class="field-input"><input id="inPpsHoldW" type="number" inputmode="numeric" step="1" min="0" max="55"><em>W</em></span>
           </label>
           <div class="list-sep"></div>
@@ -351,7 +351,7 @@
           </label>
           <div class="list-sep"></div>
           <label class="field-row" for="inSocCv">
-            <span class="field-text"><span class="field-title">CV 电量门限 SOC_CV</span><span class="field-sub">0 – 100%</span></span>
+            <span class="field-text"><span class="field-title">CV 电量门限 SOC_CV</span><span class="field-sub">0 – 100%，默认 85%。调整会影响所有协议。</span></span>
             <span class="field-input"><input id="inSocCv" type="number" inputmode="numeric" step="1" min="0" max="100"><em>%</em></span>
           </label>
           <div class="list-sep"></div>

@@ -1142,8 +1142,8 @@ impl ControlEngine {
             && self.batt.batt_temp.max(th.pred) < self.cfg.thermal_target - 25
             && self.batt.vbat_mv >= 3000
             // A brief adapter dip can depress the thermal ceiling even before CV.
-            // Respect earlier user cutoffs; never expedite at or above 85%.
-            && (1..self.cfg.soc_cv_only.min(85)).contains(&self.batt.ui_soc)
+            // Respect earlier user cutoffs; never expedite at or above 90%.
+            && (1..self.cfg.soc_cv_only.min(90)).contains(&self.batt.ui_soc)
             && self.batt.vbat_mv.saturating_add(a.gauge.dv_mv.max(0))
                 < self.eff.warn - PPS_PRE_WARN_HIGH_R_MARGIN_MV
             && !a.cv_stage.is_cv_only() && !a.gauge.slow_mode && !a.gauge.stale

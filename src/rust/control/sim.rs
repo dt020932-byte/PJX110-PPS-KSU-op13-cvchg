@@ -424,6 +424,7 @@ impl SimScenario {
 #[derive(Clone, Debug, Default)]
 struct SimReport {
     // Time, simulated bus watts, VBUS mV, requested mA, advertised mW.
+    pps_pack: Vec<(f64, i64, f64)>,
     pps_trace: Vec<(f64, f64, i64, i64, i64)>,
     pps_cv_entry: Option<(i64, i64, i64, i64)>, // SOC, cell mV, previous and current bus mA
     pps_recoveries: usize,
@@ -1138,6 +1139,11 @@ fn run_closed_loop_sim(sc: &SimScenario) -> SimReport {
                             rep.pps_cv_entry = Some((batt.ui_soc, batt.vbat_mv, prev_ma, bus_ma));
                         }
                     }
+                    let cells = if plant.series == CellSeries::S1 { 1 } else { 2 };
+                    let watts = if batt.discharging { 0.0 } else {
+                        (cells * batt.vbat_mv * batt.ibat_ma) as f64 / 1e6
+                    };
+                    rep.pps_pack.push((sim_s, batt.ui_soc, watts));
                     rep.pps_trace.push((sim_s, plant.actual_vbus_mv * plant.actual_bus_ma / 1e6,
                         obs.batt.as_ref().unwrap().wired_vbus_mv, bus_ma, adp_mw));
                 }
@@ -2805,4 +2811,39 @@ fn sim_31_pms110_ufcs_pr_full_table_ladder_and_boundaries() {
     let rep_op13 = run_closed_loop_sim(&sc_op13);
     assert!(rep_op13.saw_ladder_hook_on);
     assert!(!rep_op13.saw_ladder_all_rows, "non-PR PJZ110 must never arm AllRows(2)");
+}
+
+#[test]
+fn sim_pps_hold_to_90() {
+    let mut sc = SimScenario::base_op13(8, 55_000);
+    sc.start_soc = 83.5;
+    sc.cell_capacity_mah = 3050.0;
+    sc.duration_s = 200.0;
+    let (pol, _, _) = policy_and_config_for_model(sc.model);
+    for (start_s, power_mw) in [(60.0, 33_000), (62.0, 55_000)] {
+        sc.disturbances.push(SimDisturbance { start_s, end_s: start_s + 2.0,
+            kind: DisturbanceKind::SwitchProto { proto: 8, power_mw } });
+    }
+    for r in [8., 12., 22., 30.] {
+        sc.base_r_mohm = r;
+        for cutoff in [85, 90] {
+            sc.cfg_override = Some(Config::parse_str_for(&format!("PPS_HOLD_W=55\nSOC_CV_ONLY={cutoff}\n"), &pol));
+            let rep = run_closed_loop_sim(&sc);
+            let duration = |w| rep.pps_pack.windows(2)
+                .filter(|p| p[0].0 >= 62. && p[0].1 < 90 && p[0].2 >= w)
+                .map(|p| p[1].0 - p[0].0).sum::<f64>();
+            let fast = cutoff == 90 && r == 8.0;
+            assert_eq!(rep.pps_recoveries, if fast { 1 } else { 0 });
+            assert_eq!(rep.pps_cv_entry.unwrap().0, cutoff);
+            assert_eq!(rep.failsafe_events + rep.emerg_events + rep.hard_red_events, 0);
+            assert!(rep.max_vbat_mv <= 4550 && rep.peak_bus_ma <= 5000);
+            if fast {
+                assert!(duration(42.) >= 60.);
+            }
+            let peak = rep.pps_pack.iter().filter(|p| p.0 >= 62. && p.1 < 90)
+                .map(|p| p.2).fold(0.0, f64::max);
+            eprintln!("{r}mOhm CV={cutoff} pack peak={peak:.2}W >=42W {:.1}s >=45W {:.1}s max={}mV",
+                duration(42.), duration(45.), rep.max_vbat_mv);
+        }
+    }
 }
