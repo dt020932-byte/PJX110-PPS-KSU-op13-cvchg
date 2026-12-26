@@ -1133,6 +1133,9 @@
 
     var protoName = liveProtoName(d);
     setText("protoChip", "协议 " + protoName);
+    var soc = /^\d{1,3}$/.test(d.UI_SOC) && +d.UI_SOC <= 100 ? +d.UI_SOC : null;
+    setText('dialValue', soc === null ? '—' : soc + '%');
+    $('dialValue').parentNode.style.setProperty('--soc', (soc || 0) + '%');
     setText("uiSocVal", d.UI_SOC || "—");
     setText("realSocVal", d.BATT_SOC || "—");
 
@@ -1170,7 +1173,7 @@
     setText("tempVal", bt + " / " + st);
     var adpW = (num(d.ADAPTER_POWER, 0) / 1000).toFixed(1);
     setText("vbusVal", d.VBUS_MV || "—");
-    setText("vbusUnit", "mV · " + adpW + "W");
+    setText("vbusUnit", "mV · 档位 " + adpW + " W");
 
     var hasDynCeil = d.DYN_CEILING && num(d.DYN_CEILING, 0) > 0;
     var effCeil = hasDynCeil ? d.DYN_CEILING : "—";
@@ -1500,6 +1503,8 @@
   // This window is local to the WebUI. Never bridge unplug or suspended polling.
   var liveWindow = null;
   function liveLimitHint(d) {
+    if (d.CHARGE_TYPE === '8' && (d.ADAPTER_POWER === '0' || d.CPA_POWER === '0')) return '功率额度无效，检查日志';
+    if (d.CHARGE_TYPE === '8' && +d.VBUS_MV > 0 && +d.VBUS_MV < 6000) return '总线电压偏低，检查协商状态';
     var phase = d.CTL_PHASE;
     if (phase !== 'engaged') return PHASE_MAP[phase] ? PHASE_MAP[phase].text : '状态待确认';
     var target = num(d.LAST_TARGET_MA, 0), ceiling = num(d.DYN_CEILING, 0), cap = num(d.DYN_CAP, 0);
@@ -1555,6 +1560,7 @@
     var lo = 0, hi = 55;
     a.points.forEach(function (p) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); });
     var span = Math.max(POLL_MS * 4, now - a.points[0][0]);
+    $('ref45').setAttribute('d', 'M0 ' + (46 - 42 * (45 - lo) / (hi - lo)) + 'H300');
     $('liveLine').setAttribute('points', a.points.map(function (p) {
       return (300 - 300 * (now - p[0]) / span).toFixed(1) + ',' + (46 - 42 * (p[1] - lo) / (hi - lo)).toFixed(1);
     }).join(' '));
@@ -1574,6 +1580,7 @@
     if (d.CFG_CELL_SERIES !== "1" && d.CFG_CELL_SERIES !== "2") d.CFG_CELL_SERIES = "0";
 
     state.status = d;
+    updatePresetHint();
     syncPolicyConstraints(d);
     var ctx = {
       isHt: d.CTL_PHASE === "high_temp" || d.HT_HOLD === "1",
@@ -1618,6 +1625,19 @@
 
   function formatFieldValue(intVal, scale) {
     return scale === 10 ? (intVal / 10).toFixed(1) : String(intVal);
+  }
+
+  var performancePairs = ['PPS_ENABLE=1', 'PPS_FAST_RAMP=1', 'PPS_CAP_MAX=5000', 'PPS_HOLD_W=55', 'PPS_SOC_CV_ONLY=90'];
+  function updatePresetHint() {
+    var d = state.status;
+    var applied = d && performancePairs.every(function (pair) {
+      var parts = pair.split('=');
+      return d['CFG_' + parts[0]] === parts[1];
+    });
+    var hint = !d ? '等待读取配置' : state.dirty ? '请先应用或撤销其他修改' : applied ? '性能档已启用' :
+      d.WIRED_ONLINE !== '0' ? '请拔线后再切换' : '';
+    $('vfApply').disabled = !!hint;
+    setText('vfHint', hint);
   }
 
   function fillTuningForm(d) {
@@ -1804,6 +1824,7 @@
 
   function setDirty(on) {
     state.dirty = !!on;
+    updatePresetHint();
     updateCollapsibleBadges();
     updateSavePill();
   }
@@ -3101,6 +3122,22 @@
       } finally {
         refreshing = false;
       }
+    });
+
+    $('vfApply').addEventListener('click', function () {
+      if (pendingMutationCount || this.disabled) return;
+      enqueueMutation(async function () {
+        var check = await execAsync(sh('status'));
+        var current = parseKV(check.out);
+        if (!isCmdOk(check, current) || current.WIRED_ONLINE !== '0' || state.dirty) {
+          toast('请确认已拔线且没有待保存修改');
+          return;
+        }
+        if (await applyConfPairs(performancePairs, {deferStatus:true, keepDirty:true})) {
+          if (!state.dirty) fillTuningForm(state.status);
+          await loadStatus(true);
+        }
+      });
     });
 
     // Tab 1 开关统一改为“待保存草稿”模式：切换即标记 dirty，随右上角“应用”保存

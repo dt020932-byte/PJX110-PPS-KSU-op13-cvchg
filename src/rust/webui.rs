@@ -677,6 +677,9 @@ pub fn cmd_status(env: &SysEnv) -> String {
     out.push_str(&format!("BATT_SOH={}\n", batt_soh));
     out.push_str(&format!("BATT_CYCLE={}\n", batt_cycle_str));
     out.push_str(&format!("ADAPTER_POWER={}\n", adp_pw));
+    if device_model == "PJX110" {
+        out.push_str(&format!("CPA_POWER={}\n", cpa_pw));
+    }
     out.push_str(&format!("DYN_CAP={}\n", dyn_cap));
     out.push_str(&format!("DYN_CEILING={}\n", dyn_ceil));
     out.push_str(&format!("THERMAL_PRED={}\n", th_pred));

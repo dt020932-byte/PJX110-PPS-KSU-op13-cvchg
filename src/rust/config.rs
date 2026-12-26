@@ -974,7 +974,13 @@ pub fn check_conf_file(env: &SysEnv) -> (i32, String) {
 /// Unified single-template renderer for ALL devices (calibrated or unknown auto-detected).
 /// Emits complete commented sections and explicit hook switches strictly derived from `DevicePolicy`.
 pub fn render_default_conf_for_policy(policy: &DevicePolicy) -> String {
-    let cfg = Config::default_for(policy);
+    let mut cfg = Config::default_for(policy);
+    // Apply the preset only to newly generated profiles, preserving legacy keys.
+    if policy.model == "PJX110" {
+        cfg.pps_fast_ramp = 1;
+        cfg.pps_hold_w = 55;
+        cfg.pps_soc_cv_only = 90;
+    }
     let pps_val_max = Config::pps_no_ladder_validate_max(policy);
     let series_str = policy.cell_series.as_str();
     let over_high = policy.over_high_temp.0;

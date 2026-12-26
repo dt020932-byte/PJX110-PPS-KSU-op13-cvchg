@@ -2286,7 +2286,11 @@ impl ControlEngine {
         }
         if !self.cap_valid {
             if self.is_engaged() {
-                Self::log(ev, "cap invalid -> release".to_string());
+                Self::log(ev, format!(
+                    "cap invalid -> release proto={} soc={} adp_mw={} cpa_mw={} vbus_mv={} vbat_mv={}",
+                    self.batt.charge_type, self.batt.ui_soc, obs.adapter_power, obs.cpa_power,
+                    self.batt.wired_vbus_mv, self.batt.vbat_mv,
+                ));
                 self.enter_phase(ChargePhase::Idle, false);
             }
             return Some(self.finish_tick(obs, std::mem::take(ev), 1000, false));
