@@ -2,7 +2,7 @@
 
 **一加 Ace 3 Pro** · KernelSU · ARM64 · **Alpan.8 测试版** · `v1.0.0-alpha.8`
 
-[简体中文](README.md) | [English](README_EN.md)
+**当前语言：简体中文** | [English](README_EN.md)
 
 [下载已发布版本](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/download/v1.0.0-alpha.8/VoltFlow-PJX110-v1.0.0-alpha.8.zip) · [发布说明](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v1.0.0-alpha.8) · [历史版本](CHANGELOG.md) · [安装与恢复](产物/cvchg/PJX110.md) · [源码构建](BUILD-PJX110.md) · [开源许可](#上游与许可)
 
