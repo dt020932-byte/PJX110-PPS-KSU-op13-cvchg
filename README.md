@@ -1,6 +1,6 @@
 # PJX110 · PPS 55 W 与恒压充电控制
 
-**OnePlus Ace 3 Pro** · KernelSU · ARM64 · **Alpha.6（本地构建）** · `v2.4.3-pjx.1`
+**OnePlus Ace 3 Pro** · KernelSU · ARM64 · **Alpha.7（本地构建）** · `v2.4.3-pjx.1`
 
 [下载已发布版本](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/download/v2.4.3-pjx.1/cvchg-PJX110-v2.4.3-pjx.1.zip) · [发布说明](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v2.4.3-pjx.1) · [历史版本](CHANGELOG.md) · [安装与恢复](产物/cvchg/PJX110.md) · [源码构建](BUILD-PJX110.md) · [开源许可](#上游与许可)
 
@@ -11,7 +11,7 @@
 
 当前模块的版本代码为 `versionCode=154`。历史包中存在较高的版本代码，请以[构建记录](CHANGELOG.md)和 SHA-256 识别。更新需手动下载。
 
-**Alpha.6** 支持单独设置 PPS 恒压电量门限。开启稳功率后，控制器会过滤单次总线电压下探，电压回升或电流上限降低时立即收紧请求。
+**Alpha.7** 在首页显示 PPS 总线电压、内核限流、同值投票及电池端达到 42 W 和 45 W 的累计时长。内核限流值不能用作实测电流。模块支持单独设置 PPS 恒压电量门限。开启稳功率后，控制器会过滤单次总线电压下探，电压回升或电流上限降低时立即收紧请求。
 
 首页显示最近两分钟内的电池包净功率曲线，以及连续监测时长、时间加权均值和采样峰值。拔线、切换协议或采样中断超过 10 秒会重置统计。限流提示根据控制阶段和电流上限推算，详细事件可查诊断日志。
 

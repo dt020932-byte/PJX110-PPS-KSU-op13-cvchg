@@ -1509,6 +1509,17 @@
     return '调节中';
   }
 
+  function renderPpsSample(a, d) {
+    var active = a && a.proto === '8';
+    var mv = num(d.VBUS_MV, 0);
+    var ma = d.PPS_EFFECTIVE_MA;
+    var known = /^[0-9]+$/.test(ma) && Number(ma) <= 5000;
+    var voltage = mv > 0 ? (mv / 1000).toFixed(2) + ' V' : '未知';
+    setText('ppsBus', active ? '总线 ' + voltage + ' · 内核限流 ' + (known ? ma + ' mA' : '未知') : '');
+    setText('ppsVotes', active && known && d.PPS_MATCHING_VOTES ? '同值投票 ' + d.PPS_MATCHING_VOTES : '');
+    setText('ppsTime', active ? '累计 ≥42 W ' + Math.floor(a.ms42 / 1000) + ' 秒 · ≥45 W ' + Math.floor(a.ms45 / 1000) + ' 秒' : '');
+  }
+
   function updateLivePower(d, now) {
     var svg = $('livePowerPlot');
     if (!svg) return;
@@ -1516,6 +1527,7 @@
     var pack = Number(d.PACK_MW);
     if (!online || !d.PACK_MW || !Number.isFinite(pack) || pack < 0 || !d.IBAT_MA || !Number.isFinite(Number(d.IBAT_MA))) {
       liveWindow = null;
+      renderPpsSample(null, d);
       svg.setAttribute('display', 'none');
       setText('liveStats', '');
       setText('liveLimit', online ? '等待有效采样' : '连接电源后开始监测');
@@ -1524,8 +1536,12 @@
     var w = (Number(d.IBAT_MA) > 0 ? -1 : 1) * pack / 1000;
     var a = liveWindow;
     if (!a || now < a.last || now - a.last > POLL_MS * 4 || a.proto !== d.CHARGE_TYPE) {
-      a = liveWindow = { start: now, last: now, prev: w, peak: w, area: 0, proto: d.CHARGE_TYPE, points: [] };
+      a = liveWindow = { start: now, last: now, prev: w, peak: w, area: 0, ms42: 0, ms45: 0, proto: d.CHARGE_TYPE, points: [] };
     }
+    // Count only intervals with both endpoints at or above the threshold.
+    if (Math.min(a.prev, w) >= 42) a.ms42 += now - a.last;
+    if (Math.min(a.prev, w) >= 45) a.ms45 += now - a.last;
+    renderPpsSample(a, d);
     a.area += (now - a.last) * (a.prev + w) / 2;
     a.peak = Math.max(a.peak, w);
     a.last = now;
