@@ -1668,3 +1668,27 @@ html.modal-open, body.modal-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .coui-dock, .coui-sheet, .tab-panel, .top-icon-pair, .top-save-group { transition-duration: 0.01ms !important; }
 }
+
+/* VoltFlow monitoring and PPS profile */
+.hero-card, .vfPreset, .vfGroup { --flow: #00766d; }
+[data-theme=dark] :is(.hero-card,.vfPreset,.vfGroup) { --flow: #63e1c8; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme=light]) :is(.hero-card,.vfPreset,.vfGroup) { --flow: #63e1c8; }
+}
+.hero-card .hero-power-row { margin: 16px 0 10px; }
+.hero-card .hero-num { font-size: clamp(42px, 14vw, 66px); letter-spacing: -.05em; }
+.socDial { display:grid; place-items:center; width:70px; height:70px; border-radius:50%; background:conic-gradient(var(--flow) var(--soc,0%),var(--coui-divider) 0); }
+#dialValue { display:grid; place-items:center; background:var(--coui-card); width:58px; height:58px; border-radius:50%; font-size:18px; font-weight:650; }
+#liveLine { stroke:var(--flow); stroke-width:2.6; }
+.refLabel { color:var(--coui-text-sec); text-align:right; font-size:11px; }
+#livePowerPlot[display=none] + .refLabel, .hero-sub-title:empty { display:none; }
+#liveStats, #ppsTime { color:var(--coui-text); font-variant-numeric:tabular-nums; line-height:1.65; }
+#ppsTime { color:var(--flow); font-weight:600; }
+#liveLimit { margin-top:12px; padding-top:12px; border-top:1px solid var(--coui-divider); }
+.vfPreset { padding:20px; }
+.vfPreset p { color:var(--coui-text-sec); font-size:14px; line-height:1.6; margin:8px 0 14px; }
+#vfApply { background:var(--flow); color:var(--coui-card); width:100%; min-height:46px; border:0; border-radius:14px; font-size:16px; font-weight:650; }
+#vfApply:disabled { background:var(--coui-card-2); color:var(--coui-text-sec); }
+#vfHint { text-align:center; margin:8px 0 0; }
+#vfHint:empty { display:none; }
+.vfGroup { font-size:14px; margin:18px 18px 4px; color:var(--flow); }

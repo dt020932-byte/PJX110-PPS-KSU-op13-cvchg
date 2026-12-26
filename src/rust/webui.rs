@@ -43,7 +43,10 @@ pub fn validate_csv_name(bn: &str) -> bool {
     !stem.is_empty() && stem.len() <= 20 && stem.bytes().all(|b| b.is_ascii_digit())
 }
 
-pub(crate) fn list_csv_files_sorted(log_dir: &Path, plain_only: bool) -> Vec<(String, PathBuf, u64, i64)> {
+pub(crate) fn list_csv_files_sorted(
+    log_dir: &Path,
+    plain_only: bool,
+) -> Vec<(String, PathBuf, u64, i64)> {
     let mut out = Vec::new();
     let entries = match fs::read_dir(log_dir) {
         Ok(e) => e,
@@ -660,11 +663,23 @@ pub fn cmd_status(env: &SysEnv) -> String {
     out.push_str(&format!("WIRED_ONLINE={}\n", online));
     out.push_str(&format!("CHARGE_TYPE={}\n", chgtype));
     out.push_str(&format!("VBUS_MV={}\n", vbus_mv));
+    if online == 1 && chgtype == 8 {
+        if let Some(raw) = read_trimmed(&env.vot_dir.join("PPS_CURR/status")) {
+            if let Some((ma, clients)) = pps_vote_snapshot(&raw) {
+                out.push_str(&format!(
+                    "PPS_EFFECTIVE_MA={ma}\nPPS_MATCHING_VOTES={clients}\n"
+                ));
+            }
+        }
+    }
     out.push_str(&format!("BATT_RM={}\n", batt_rm));
     out.push_str(&format!("BATT_FCC={}\n", batt_fcc));
     out.push_str(&format!("BATT_SOH={}\n", batt_soh));
     out.push_str(&format!("BATT_CYCLE={}\n", batt_cycle_str));
     out.push_str(&format!("ADAPTER_POWER={}\n", adp_pw));
+    if device_model == "PJX110" {
+        out.push_str(&format!("CPA_POWER={}\n", cpa_pw));
+    }
     out.push_str(&format!("DYN_CAP={}\n", dyn_cap));
     out.push_str(&format!("DYN_CEILING={}\n", dyn_ceil));
     out.push_str(&format!("THERMAL_PRED={}\n", th_pred));
@@ -690,7 +705,10 @@ pub fn cmd_status(env: &SysEnv) -> String {
         "POLICY_PPS_CLAMP_MV={}\n",
         policy.pps_no_ladder_clamp.0
     ));
-    out.push_str(&format!("POLICY_PPS_VALIDATE_MAX_MV={}\n", pps_validate_max));
+    out.push_str(&format!(
+        "POLICY_PPS_VALIDATE_MAX_MV={}\n",
+        pps_validate_max
+    ));
     out.push_str(&format!("POLICY_UFCS_CAP_MAX={}\n", policy.ufcs_cap_max.0));
     out.push_str(&format!("POLICY_UFCS_MAX_W={}\n", policy.ufcs_max_w()));
     out.push_str(&format!("POLICY_SVOOC_MAX_W={}\n", policy.vooc_max_w));
@@ -705,15 +723,15 @@ pub fn cmd_status(env: &SysEnv) -> String {
     ));
     out.push_str(&format!("POLICY_WARM_TARGET={}\n", policy_warm_target.0));
     out.push_str(&format!("POLICY_OVER_HIGH={}\n", policy_over_high.0));
-    out.push_str(&format!(
-        "POLICY_ENGAGE_MAX_TEMP={}\n",
-        policy_engage_max.0
-    ));
+    out.push_str(&format!("POLICY_ENGAGE_MAX_TEMP={}\n", policy_engage_max.0));
     out.push_str("POLICY_TERM_CURR_SCOPE=bus_11v\n");
     out.push_str(&format!("CAPS_UFCS={}\n", u8::from(caps.has_ufcs_curr)));
     out.push_str(&format!("CAPS_UFCS_PR={}\n", u8::from(caps.has_ufcs_pr)));
     out.push_str(&format!("CAPS_PPS={}\n", u8::from(caps.has_pps_curr)));
-    out.push_str(&format!("CAPS_VOOC_CURR={}\n", u8::from(caps.has_vooc_curr)));
+    out.push_str(&format!(
+        "CAPS_VOOC_CURR={}\n",
+        u8::from(caps.has_vooc_curr)
+    ));
     out.push_str(&format!(
         "CAPS_AP_VOOCPHY={}\n",
         u8::from(caps.has_ap_voocphy)
@@ -756,7 +774,10 @@ pub(crate) fn classify_idle_phase(online: i64, chgtype: i64, vbus_mv: i64) -> &'
 fn emit_nodes_body(env: &SysEnv) -> String {
     let mut out = String::new();
     let mmi = read_trimmed(&env.mmi_file).unwrap_or_else(|| "NA".into());
-    out.push_str(&format!("MMI={}\n", if mmi.is_empty() { "NA" } else { &mmi }));
+    out.push_str(&format!(
+        "MMI={}\n",
+        if mmi.is_empty() { "NA" } else { &mmi }
+    ));
     let mut eff_lines = Vec::new();
     let mut nodes: Vec<&str> = VOT_NODES.to_vec();
     if env.vot_dir.join("VOOC_CURR").is_dir() && !nodes.contains(&"VOOC_CURR") {
@@ -1758,5 +1779,70 @@ pub fn dispatch_webui(env: &SysEnv, args: &[String]) -> (i32, String) {
             if rest.len() > 1 { &rest[1..] } else { &[] },
         ),
         _ => (1, err_out("unknown_cmd", Some(sub))),
+    }
+}
+
+// Equal votes are candidates, not measured bus current.
+fn pps_vote_snapshot(raw: &str) -> Option<(i64, String)> {
+    use crate::sys::{parse_votable_status_line, VotableStatusLine};
+    let mut values = raw
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("PPS_CURR: effective="));
+    let ma = values
+        .next()?
+        .split([',', ' ', '\t'])
+        .next()?
+        .parse::<i64>()
+        .ok()?;
+    if values.next().is_some() || !(0..=crate::pjx::PPS_MAX_MA).contains(&ma) {
+        return None;
+    }
+    let names = raw
+        .lines()
+        .filter(|l| l.trim_start().starts_with("PPS_CURR:"))
+        .filter_map(|line| match parse_votable_status_line(line) {
+            VotableStatusLine::Vote {
+                client,
+                enabled: true,
+                val,
+            } if val == ma
+                && client.len() <= 48
+                && client
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_') =>
+            {
+                Some(client)
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    Some((ma, names))
+}
+
+#[test]
+fn pps_snapshot_filters_disabled_and_preserves_ties() {
+    let raw = "PPS_CURR: MAX_VOTER: en=1 v=5000
+PPS_CURR: OFF: en=0 v=4200
+PPS_CURR: A: en=1, v=4200
+PPS_CURR: B: en=1 v=4200
+PPS_CURR: effective=4200";
+    assert_eq!(pps_vote_snapshot(raw), Some((4200, "A, B".into())));
+}
+
+#[test]
+fn pps_snapshot_distinguishes_zero_and_unknown() {
+    assert_eq!(
+        pps_vote_snapshot("PPS_CURR: effective=0"),
+        Some((0, String::new()))
+    );
+    for raw in [
+        "",
+        "PPS_CURR: effective=-1",
+        "PPS_CURR: effective=5001",
+        "PPS_CURR: effective=1
+PPS_CURR: effective=2",
+    ] {
+        assert_eq!(pps_vote_snapshot(raw), None);
     }
 }

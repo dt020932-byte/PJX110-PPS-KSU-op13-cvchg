@@ -617,7 +617,7 @@ pub(crate) fn make_temp_env(name: &str) -> (PathBuf, SysEnv) {
     fs::write(param_dir.join("pdo_stat"), "1 456 24 0 10880 1 0 0 0\n").unwrap();
     fs::write(
         mod_dir.join("module.prop"),
-        "id=cvchg\nversion=v2.1.0\nversionCode=110\n",
+        "id=voltflow_pjx110\nversion=v2.1.0\nversionCode=110\n",
     )
     .unwrap();
 
@@ -1108,17 +1108,17 @@ fn test_other_service_excludes_ancestors_and_descendants() {
 #[test]
 fn test_classify_module_argv_and_trailing_slash() {
     assert_eq!(
-        normalize_dir(PathBuf::from("/data/adb/modules/cvchg/")),
-        PathBuf::from("/data/adb/modules/cvchg")
+        normalize_dir(PathBuf::from("/data/adb/modules/voltflow_pjx110/")),
+        PathBuf::from("/data/adb/modules/voltflow_pjx110")
     );
     assert_eq!(normalize_dir(PathBuf::from("/")), PathBuf::from("/"));
 
-    let md = "/data/adb/modules/cvchg/";
+    let md = "/data/adb/modules/voltflow_pjx110/";
     assert_eq!(
         classify_module_argv(
             md,
             &[
-                "/data/adb/modules/cvchg/bin/cvchg".into(),
+                "/data/adb/modules/voltflow_pjx110/bin/cvchg".into(),
                 "service".into()
             ]
         ),
@@ -1127,14 +1127,14 @@ fn test_classify_module_argv_and_trailing_slash() {
     assert_eq!(
         classify_module_argv(
             md,
-            &["/data/adb/modules/cvchg/bin/cvchg".into(), "run".into()]
+            &["/data/adb/modules/voltflow_pjx110/bin/cvchg".into(), "run".into()]
         ),
         Some("run")
     );
     assert_eq!(
         classify_module_argv(
             md,
-            &["/data/adb/modules/cvchg/bin/cvchg".into(), "wait".into()]
+            &["/data/adb/modules/voltflow_pjx110/bin/cvchg".into(), "wait".into()]
         ),
         Some("wait")
     );
@@ -1142,7 +1142,7 @@ fn test_classify_module_argv_and_trailing_slash() {
         classify_module_argv(
             md,
             &[
-                "/data/adb/modules/cvchg/bin/cvchg".into(),
+                "/data/adb/modules/voltflow_pjx110/bin/cvchg".into(),
                 "service-daemon".into()
             ]
         ),
@@ -1152,7 +1152,7 @@ fn test_classify_module_argv_and_trailing_slash() {
         classify_module_argv(
             md,
             &[
-                "/data/adb/modules/cvchg/bin/cvchg".into(),
+                "/data/adb/modules/voltflow_pjx110/bin/cvchg".into(),
                 "webui".into(),
                 "status".into()
             ]
@@ -1162,7 +1162,7 @@ fn test_classify_module_argv_and_trailing_slash() {
     assert_eq!(
         classify_module_argv(
             md,
-            &["sh".into(), "/data/adb/modules/cvchg/service.sh".into()]
+            &["sh".into(), "/data/adb/modules/voltflow_pjx110/service.sh".into()]
         ),
         Some("service")
     );
@@ -1172,7 +1172,7 @@ fn test_classify_module_argv_and_trailing_slash() {
             &[
                 "sh".into(),
                 "-c".into(),
-                "ps | grep /data/adb/modules/cvchg/service.sh".into()
+                "ps | grep /data/adb/modules/voltflow_pjx110/service.sh".into()
             ]
         ),
         None
@@ -2168,6 +2168,7 @@ fn test_op13_pjz110_snapshot_zero_regression() {
             "CFG_UFCS_CAP_MAX=9100\n",
             "CFG_PPS_CAP_MAX=5000\n",
             "CFG_PPS_HOLD_W=0\n",
+            "CFG_PPS_SOC_CV_ONLY=0\n",
             "CFG_SVOOC_CAP_MAX=9100\n",
             "CFG_SOC_CV_ONLY=85\n",
             "CFG_VBAT_CV_ONLY=4560\n",
@@ -2407,6 +2408,13 @@ fn test_phase1b_seven_virtual_device_simulation_matrix() {
             assert!(status.contains(&format!("CFG_PPS_FAST_RAMP={value}\n")));
         }
         assert_ne!(dispatch_webui(&env, &["set_conf".into(), "PPS_FAST_RAMP=2".into()]).0, 0);
+        for value in [90, 91, -1, 0] {
+            let (rc, msg) = dispatch_webui(&env, &["set_conf".into(), format!("PPS_SOC_CV_ONLY={value}")]);
+            assert_eq!(rc == 0, matches!(value, 0..=90), "{msg}");
+            let (_, status) = dispatch_webui(&env, &["status".into()]);
+            let expected = if value == 0 { 0 } else { 90 };
+            assert!(status.contains(&format!("CFG_PPS_SOC_CV_ONLY={expected}\n")));
+        }
         for w in [30, 42, 55, 0, 29, 56, -1] {
             let (rc, msg) = dispatch_webui(&env, &["set_conf".into(), format!("PPS_HOLD_W={w}")]);
             assert_eq!(rc == 0, matches!(w, 0 | 30..=55), "{msg}");

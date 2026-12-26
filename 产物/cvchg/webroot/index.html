@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <title>恒压充电模块 · cvchg</title>
+  <title>伏流 · VoltFlow</title>
   <!-- 首帧防白闪 -->
   <style>
     html { height: 100%; background: #f4f6f5; }
@@ -15,7 +15,7 @@
   </style>
   <script>try{var _t=localStorage.getItem("cvchg_theme");if(_t==="dark"||_t==="light")document.documentElement.setAttribute("data-theme",_t);}catch(e){}</script>
   <link rel="stylesheet" href="https://mui.kernelsu.org/internal/insets.css">
-  <link rel="stylesheet" href="style.css?v=104">
+  <link rel="stylesheet" href="style.css?v=108">
 </head>
 <body>
   <div class="busybar" id="busyBar" hidden><span></span></div>
@@ -23,7 +23,7 @@
   <div class="app">
     <!-- 顶部悬浮极简动作条（全三页常驻；参数修改后在刷新右侧丝滑弹入液态玻璃撤销/应用胶囊） -->
     <div class="top-actions" id="topActions">
-      <div class="top-badge" id="topBadge">cvchg</div>
+      <div class="top-badge" id="topBadge">VoltFlow</div>
       <div class="top-btn-group" id="topBtnGroup">
         <div class="top-icon-pair">
           <button class="coui-icon-btn" id="themeBtn" type="button" aria-label="切换主题" title="切换亮色/暗色">
@@ -64,11 +64,10 @@
 
       <!-- TAB 0: 首页总览 -->
       <section class="tab-panel active" id="tab-overview" role="tabpanel" aria-labelledby="dock-tab-0">
-        <h1 class="page-title">恒压充电</h1>
+        <h1 class="page-title">伏流 · 充电总览</h1>
 
         <div class="notices" id="notices" aria-live="polite"></div>
 
-        <!-- Hero 状态与实时功率主卡（参考 uvctl，去除电量环） -->
         <section class="coui-card hero-card">
           <div class="hero-head">
             <div class="status-circle idle" id="heroCircle">
@@ -86,14 +85,24 @@
             </div>
           </div>
 
-          <div class="coui-divider"></div>
-
           <div class="hero-power-row">
             <div class="hero-num-line">
               <span class="hero-num" id="heroPower">0.0</span>
               <span class="hero-unit">W</span>
             </div>
+            <div class="socDial" aria-label="显示电量"><span id="dialValue">—</span></div>
           </div>
+          <svg id="livePowerPlot" display="none" width="100%" height="86" viewBox="0 0 300 50" preserveAspectRatio="none" role="img" aria-label="最近两分钟内的电池包功率趋势">
+            <path d="M0 46H300 M0 25H300" stroke="var(--coui-divider)" stroke-dasharray="3 4"/>
+            <path id="ref45" stroke="currentColor" stroke-opacity=".6" stroke-width="0.8" stroke-dasharray="4 3"/>
+            <polyline id="liveLine" fill="none" stroke="var(--coui-primary)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+          </svg>
+          <div class="refLabel">虚线为 45 W 参考值</div>
+          <div class="hero-sub-title" id="liveStats"></div>
+          <div class="hero-sub-title" id="ppsTime"></div>
+          <div class="hero-sub-title" id="liveLimit">等待采样</div>
+          <div class="hero-sub-title" id="ppsBus"></div>
+          <div class="hero-sub-title" style="overflow-wrap:anywhere" id="ppsVotes"></div>
         </section>
 
         <!-- 双列 KPI 摘要卡 -->
@@ -261,6 +270,12 @@
 
         <div class="notices" id="tuningNotices" aria-live="polite"></div>
 
+        <section class="coui-card vfPreset">
+          <strong>PPS 性能档</strong>
+          <p>开启 PPS 和快速爬升，设为 5000 mA、稳功率 55 W、恒压门限 90%。可能增加发热，保留其他协议和温压保护设置。</p>
+          <button type="button" id="vfApply">一键应用性能档</button>
+          <p id="vfHint" role="status">请先拔线</p>
+        </section>
         <div class="section-label">快充协议</div>
         <section class="coui-card list-card">
           <div class="switch-row">
@@ -341,7 +356,7 @@
           </label>
           <div class="list-sep"></div>
           <label class="field-row" for="inPpsHoldW">
-            <span class="field-text"><span class="field-title">PPS 稳功率（测试）</span><span class="field-sub">0 关闭，30–55 W。限制总线输入请求。短暂降档后最多加快恢复至 90% 前，受下方 CV 电量门限和温压保护限制。</span></span>
+            <span class="field-text"><span class="field-title">PPS 稳功率（测试）</span><span class="field-sub">0 关闭，30–55 W。限制总线输入请求。短暂降档后最多加快恢复至 90% 前，受 PPS 恒压电量门限和温压保护限制。</span></span>
             <span class="field-input"><input id="inPpsHoldW" type="number" inputmode="numeric" step="1" min="0" max="55"><em>W</em></span>
           </label>
           <div class="list-sep"></div>
@@ -350,8 +365,13 @@
             <span class="field-input"><input id="inSvoocCapMax" type="number" inputmode="numeric" step="100" min="500" max="12700"><em>mA</em></span>
           </label>
           <div class="list-sep"></div>
+          <label class="field-row" for="inPpsSocCv">
+            <span class="field-text"><span class="field-title">PPS 恒压电量门限</span><span class="field-sub">0 跟随通用设置，1–90% 仅对 PPS 生效。电压保护优先。</span></span>
+            <span class="field-input"><input id="inPpsSocCv" type="number" inputmode="numeric" step="1" min="0" max="90"><em>%</em></span>
+          </label>
+          <div class="list-sep"></div>
           <label class="field-row" for="inSocCv">
-            <span class="field-text"><span class="field-title">CV 电量门限 SOC_CV</span><span class="field-sub">0 – 100%，默认 85%。调整会影响所有协议。</span></span>
+            <span class="field-text"><span class="field-title">通用 CV 电量门限</span><span class="field-sub">0 – 100%，默认 85%。PPS 可单独设置。</span></span>
             <span class="field-input"><input id="inSocCv" type="number" inputmode="numeric" step="1" min="0" max="100"><em>%</em></span>
           </label>
           <div class="list-sep"></div>
@@ -504,7 +524,7 @@
         <details class="coui-card collapsible">
           <summary class="accordion-head">
             <div class="accordion-text">
-              <div class="switch-title">电压环 PID 与采样参数</div>
+              <div class="switch-title">恒压、满充与采样参数</div>
               <div class="switch-desc">与温控闭环无关，保持默认即可</div>
             </div>
             <span class="mini-tag blue" id="pidDirtyPill" hidden>已改</span>
@@ -512,28 +532,29 @@
           </summary>
           <div class="list-sep"></div>
           <div class="accordion-rows">
+            <h3 class="vfGroup">恒压反馈 · 建议保持默认</h3>
             <label class="field-row" for="inKp"><span class="field-text"><span class="field-title">比例增益 KP</span><span class="field-sub">0 – 100</span></span><span class="field-input"><input id="inKp" type="number" inputmode="numeric" step="1" min="0" max="100"></span></label>
-            <div class="list-sep"></div>
+          <div class="list-sep"></div>
             <label class="field-row" for="inKi"><span class="field-text"><span class="field-title">积分增益 KI</span><span class="field-sub">0 – 100</span></span><span class="field-input"><input id="inKi" type="number" inputmode="numeric" step="1" min="0" max="100"></span></label>
-            <div class="list-sep"></div>
+          <div class="list-sep"></div>
             <label class="field-row" for="inKd"><span class="field-text"><span class="field-title">微分增益 KD</span><span class="field-sub">0 – 100</span></span><span class="field-input"><input id="inKd" type="number" inputmode="numeric" step="1" min="0" max="100"></span></label>
-            <div class="list-sep"></div>
-            <label class="field-row" for="inTermCurr"><span class="field-text"><span class="field-title">截止电流 TERM_CURR</span><span class="field-sub">100 – 3000 mA · 11V 总线口径（1S 约等效 2× 电芯电流）</span></span><span class="field-input"><input id="inTermCurr" type="number" inputmode="numeric" step="50" min="100" max="3000"><em>mA</em></span></label>
-            <div class="list-sep"></div>
-            <label class="field-row" for="inTermSoc"><span class="field-text"><span class="field-title">截止电量 TERM_SOC</span><span class="field-sub">90 – 100%</span></span><span class="field-input"><input id="inTermSoc" type="number" inputmode="numeric" step="1" min="90" max="100"><em>%</em></span></label>
-            <div class="list-sep"></div>
-            <label class="field-row" for="inFullHookTemp"><span class="field-text"><span class="field-title">满充拦截温度 FULL_HOOK_TEMP</span><span class="field-sub" id="fullHookTempSub">30 – 49.5 °C</span></span><span class="field-input"><input id="inFullHookTemp" type="number" inputmode="decimal" step="0.5" min="30" max="49.5"><em>°C</em></span></label>
-            <div class="list-sep"></div>
+          <div class="list-sep"></div>
             <label class="field-row" for="inLadderMargin"><span class="field-text"><span class="field-title">阶梯余量 LADDER_MARGIN</span><span class="field-sub">0 – 40 mV</span></span><span class="field-input"><input id="inLadderMargin" type="number" inputmode="numeric" step="5" min="0" max="40"><em>mV</em></span></label>
-            <div class="list-sep"></div>
+            <h3 class="vfGroup">升流速度</h3>
             <label class="field-row" for="inRampCoarse"><span class="field-text"><span class="field-title">粗调步长 RAMP_COARSE</span><span class="field-sub">0 = 关闭 · 50 – 2000 mA</span></span><span class="field-input"><input id="inRampCoarse" type="number" inputmode="numeric" step="50" min="0" max="2000"><em>mA</em></span></label>
-            <div class="list-sep"></div>
+          <div class="list-sep"></div>
             <label class="field-row" for="inRampPct"><span class="field-text"><span class="field-title">粗调阈值 RAMP_PCT</span><span class="field-sub">0 – 100% 上限</span></span><span class="field-input"><input id="inRampPct" type="number" inputmode="numeric" step="5" min="0" max="100"><em>%</em></span></label>
-            <div class="list-sep"></div>
+            <h3 class="vfGroup">满充判断</h3>
+            <label class="field-row" for="inTermCurr"><span class="field-text"><span class="field-title">截止电流 TERM_CURR</span><span class="field-sub">100 – 3000 mA · 11V 总线口径（1S 约等效 2× 电芯电流）</span></span><span class="field-input"><input id="inTermCurr" type="number" inputmode="numeric" step="50" min="100" max="3000"><em>mA</em></span></label>
+          <div class="list-sep"></div>
+            <label class="field-row" for="inTermSoc"><span class="field-text"><span class="field-title">截止电量 TERM_SOC</span><span class="field-sub">90 – 100%</span></span><span class="field-input"><input id="inTermSoc" type="number" inputmode="numeric" step="1" min="90" max="100"><em>%</em></span></label>
+          <div class="list-sep"></div>
             <label class="field-row" for="inTermCount"><span class="field-text"><span class="field-title">连续确认 TERM_COUNT</span><span class="field-sub">1 – 10 次</span></span><span class="field-input"><input id="inTermCount" type="number" inputmode="numeric" step="1" min="1" max="10"><em>次</em></span></label>
-            <div class="list-sep"></div>
+          <div class="list-sep"></div>
+            <label class="field-row" for="inFullHookTemp"><span class="field-text"><span class="field-title">满充拦截温度 FULL_HOOK_TEMP</span><span class="field-sub" id="fullHookTempSub">30 – 49.5 °C</span></span><span class="field-input"><input id="inFullHookTemp" type="number" inputmode="decimal" step="0.5" min="30" max="49.5"><em>°C</em></span></label>
+            <h3 class="vfGroup">采样与写入</h3>
             <label class="field-row" for="inGaugeRate"><span class="field-text"><span class="field-title">电量计刷新 GAUGE_RATE</span><span class="field-sub">100 – 1000 ms</span></span><span class="field-input"><input id="inGaugeRate" type="number" inputmode="numeric" step="100" min="100" max="1000"><em>ms</em></span></label>
-            <div class="list-sep"></div>
+          <div class="list-sep"></div>
             <label class="field-row" for="inVotableDiv"><span class="field-text"><span class="field-title">写入分频 VOTABLE_DIV</span><span class="field-sub">1 – 10</span></span><span class="field-input"><input id="inVotableDiv" type="number" inputmode="numeric" step="1" min="1" max="10"></span></label>
           </div>
         </details>
@@ -822,6 +843,6 @@
   </div>
 
   <div class="coui-toast" id="toast" role="status" aria-live="polite" hidden></div>
-  <script src="app.js?v=93"></script>
+  <script src="app.js?v=108"></script>
 </body>
 </html>

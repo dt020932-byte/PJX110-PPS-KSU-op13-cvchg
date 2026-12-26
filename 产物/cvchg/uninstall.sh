@@ -5,7 +5,7 @@ case "$0" in
     *)   _udir=. ;;
 esac
 MODDIR=$(cd "$_udir" 2>/dev/null && pwd)
-[ -n "$MODDIR" ] || MODDIR=/data/adb/modules/cvchg
+[ -n "$MODDIR" ] || MODDIR=/data/adb/modules/voltflow_pjx110
 export MODDIR
 [ -x "$MODDIR/bin/cvchg" ] && exec "$MODDIR/bin/cvchg" uninstall
 exit 0

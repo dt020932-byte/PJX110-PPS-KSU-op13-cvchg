@@ -64,6 +64,24 @@ pub enum FastProto {
 }
 
 impl FastProto {
+    pub fn cv_soc(self, cfg: &crate::config::Config) -> i64 {
+        if self == Self::Pps && (1..=90).contains(&cfg.pps_soc_cv_only) {
+            cfg.pps_soc_cv_only
+        } else {
+            cfg.soc_cv_only
+        }
+    }
+
+    // A one-sample VBUS dip must not increase the requested power ceiling.
+    pub fn stable_power_cap(self, watts: i64, mv: i64, previous: i64, cap: i64) -> i64 {
+        let guarded = if (6500..=11000).contains(&previous) && mv >= 6500 {
+            mv.max(previous)
+        } else {
+            mv
+        };
+        self.power_limit_ma(watts, guarded, cap)
+    }
+
     /// Limit requested bus power. Round VBUS up in 50 mV bins to avoid rewriting
     /// the PPS request on every small ADC change. Never infer additional amps.
     pub fn power_limit_ma(self, watts: i64, vbus_mv: i64, cap: i64) -> i64 {
@@ -362,7 +380,7 @@ impl FastProto {
         if conservative_cell {
             step = step.min(HIGH_R_COARSE_CAP_MA);
         }
-        if inp.soc >= inp.cfg.soc_cv_only {
+        if inp.soc >= inp.proto.cv_soc(inp.cfg) {
             step = step.min(HIGH_SOC_GENTLE_COARSE_CAP_MA);
         }
         Some(step)

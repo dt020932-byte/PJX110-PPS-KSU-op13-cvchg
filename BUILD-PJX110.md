@@ -4,7 +4,7 @@
 
 ## 复建安装包
 
-建议使用同一次发布中的 `cvchg-PJX110-v2.4.3-pjx.1-source.zip`，按 `PJX110-SHA256SUMS.txt` 校验。若从 Git 仓库或 GitHub 自动生成的源码包开始，请按下方路径补齐两个 `.ko`。上游工作流归档于 `docs/upstream-build.yml`，不自动执行。
+建议使用同一次发布中的 `VoltFlow-PJX110-v1.0.0-alpha.8-source.zip`，按 `PJX110-SHA256SUMS.txt` 校验。若从 Git 仓库或 GitHub 自动生成的源码包开始，请按下方路径补齐两个 `.ko`。上游工作流归档于 `docs/upstream-build.yml`，不自动执行。
 
 Linux，Bash、Rust 1.90.0、Clippy、binutils、Python 3 + pyelftools、mksh、Node.js、zip、sha256sum。在解压后的源码根目录运行：
 
@@ -12,7 +12,7 @@ Linux，Bash、Rust 1.90.0、Clippy、binutils、Python 3 + pyelftools、mksh、
 rustup target add aarch64-unknown-linux-musl
 rustup component add clippy
 ./src/build.sh --rust
-ZIP_NAME=cvchg-PJX110-v2.4.3-pjx.1.zip ./src/build.sh --pack-only
+ZIP_NAME=VoltFlow-PJX110-v1.0.0-alpha.8.zip ./src/build.sh --pack-only
 ```
 
 输出在 `产物/`。不要直接将源码 ZIP 刷入手机。内核输入：
@@ -28,4 +28,4 @@ ZIP_NAME=cvchg-PJX110-v2.4.3-pjx.1.zip ./src/build.sh --pack-only
 
 2026-12-26，在 `control/proto.rs` 按 VBUS 计算请求电流上限，`control/engine.rs` 处理短时协商降档引起的温控积分限幅。同步更新配置、WebUI、日志与测试。`cargo test pps_hold -- --nocapture` 可重跑稳功率、短时降档、高电量、温控退出及完整充电模拟。内核文件不变。
 
-Alpha.5 将 PPS 快速恢复窗口的电量上限从 85% 调至 90%，默认配置保持 85%。使用 `cargo test sim_pps_hold_to_90 -- --nocapture` 对比 85% 和 90% 门限。此测试按电池采样计算功率，使用 PJZ110 双串替代模型，不能代替 PJX110 实测。
+Alpan.5 将 PPS 快速恢复窗口的电量上限从 85% 调至 90%，默认配置保持 85%。使用 `cargo test sim_pps_hold_to_90 -- --nocapture` 对比 85% 和 90% 门限。此测试按电池采样计算功率，使用 PJZ110 双串替代模型，不能代替 PJX110 实测。
