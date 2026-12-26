@@ -1,4 +1,4 @@
-# PJX110 PPS 55W + cvchg v2.4.3-pjx.1（非官方整合测试版）
+# PJX110 PPS 55W + cvchg v1.0.0-alpha.7（非官方整合测试版）
 
 **仅适用一加 Ace 3 Pro，先读 [PJX110 安装、恢复与授权说明](PJX110.md)。** 下文保留上游文档。本版只带 6.1-android14-11-4k，PPS 上限 5000 mA；动态解锁需要禁用模块并重启才能撤销。
 
@@ -6,7 +6,7 @@
 
 ## 上游：恒压充电控制模块 `cvchg`（KernelSU / Magisk）
 
-- **当前版本**：`v2.4.3`（`versionCode=153`）
+- **PJX110 当前版本**：`v1.0.0-alpha.7`（`versionCode=157`）
 - **适用环境**：欧加系（一加 / OPPO / 真我）搭载 `oplus_chg_v2` + `/proc/oplus-votable` 的高通与联发科（天玑 9300–9600）设备（ColorOS / OxygenOS / realme UI，KernelSU & Magisk），以运行时 DT + sysfs 全自动标定替代静态机型表（覆盖高通与天玑全系新老机型）与 5 世代 GKI KMI 内核模块自动路由。
 - **工作原理**：零依赖 Rust 静态统一主控（`bin/cvchg`）+ 轻量运行期可逆内核模块（`bin/ko/<kmi>.ko`），不刷分区、不改 `dtbo`、不修改原厂驱动镜像。
 
@@ -50,7 +50,7 @@
 
 ```text
 cvchg/
-├── module.prop         # 模块元信息（v2.4.3 / versionCode=153）
+├── module.prop         # 模块元信息（v1.0.0-alpha.7 / versionCode=157）
 ├── META-INF/           # Magisk / Kitsune Mask 标准安装引导（update-binary / updater-script）
 ├── customize.sh        # 安装权限设置；覆盖升级保留配置与日志（自动迁移 CAP_MAX -> UFCS_CAP_MAX），全新安装按运行时 DT+sysfs 自动标定 cvchg.conf
 ├── service.sh          # 薄包装 -> exec bin/cvchg service（开机自启守护、多 KMI 路由、ABI 热替换、cgroup 逃逸）
@@ -126,7 +126,7 @@ cvchg/
 
 ## 安装、日志与 WebUI 操作
 
-1. **安装 / 覆盖升级**：在 KernelSU 或 Magisk 管理器中刷入 `cvchg-universal-v2.4.3.zip`（或本地包 `cvchg-v2.4.3.zip`）并重启。覆盖升级自动保留已有 `cvchg.conf` 与 `logs/`（并自动迁移旧键 `CAP_MAX -> UFCS_CAP_MAX`）；全新安装自动执行 `bin/cvchg init-conf` 按当前机型运行时 DT + sysfs 自动写入安全标定配置。新机型可在 Root 终端（`#`）直接执行 `/data/adb/modules/cvchg/bin/cvchg recon`（不加双引号）一键采集脱敏侦察信息。
+1. **安装 / 覆盖升级**：在 KernelSU 或 Magisk 管理器中刷入 `cvchg-PJX110-v1.0.0-alpha.7.zip`并重启。覆盖升级自动保留已有 `cvchg.conf` 与 `logs/`（并自动迁移旧键 `CAP_MAX -> UFCS_CAP_MAX`）；全新安装自动执行 `bin/cvchg init-conf` 按当前机型运行时 DT + sysfs 自动写入安全标定配置。新机型可在 Root 终端（`#`）直接执行 `/data/adb/modules/cvchg/bin/cvchg recon`（不加双引号）一键采集脱敏侦察信息。
 2. **日志与历史记录**：
    - 运行日志：`/data/adb/modules/cvchg/logs/cvchg.log`（超过 512KB 自动轮转，固定保留 3 份：`cvchg.log`、`.1`、`.2`）。
    - 会话记录：`logs/cvchg-run-<epoch>.csv`（历史会话自动压缩为 `.csv.gz` 并**永久保留**，不会自动删除；可在 WebUI 总览卡片、会话列表或详情弹窗中手动删除，正在写入的当前会话受保护禁止误删）。

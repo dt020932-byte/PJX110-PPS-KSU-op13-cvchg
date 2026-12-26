@@ -4,7 +4,7 @@
 
 ## 复建安装包
 
-建议使用同一次发布中的 `cvchg-PJX110-v2.4.3-pjx.1-source.zip`，按 `PJX110-SHA256SUMS.txt` 校验。若从 Git 仓库或 GitHub 自动生成的源码包开始，请按下方路径补齐两个 `.ko`。上游工作流归档于 `docs/upstream-build.yml`，不自动执行。
+建议使用同一次发布中的 `cvchg-PJX110-v1.0.0-alpha.7-source.zip`，按 `PJX110-SHA256SUMS.txt` 校验。若从 Git 仓库或 GitHub 自动生成的源码包开始，请按下方路径补齐两个 `.ko`。上游工作流归档于 `docs/upstream-build.yml`，不自动执行。
 
 Linux，Bash、Rust 1.90.0、Clippy、binutils、Python 3 + pyelftools、mksh、Node.js、zip、sha256sum。在解压后的源码根目录运行：
 
@@ -12,7 +12,7 @@ Linux，Bash、Rust 1.90.0、Clippy、binutils、Python 3 + pyelftools、mksh、
 rustup target add aarch64-unknown-linux-musl
 rustup component add clippy
 ./src/build.sh --rust
-ZIP_NAME=cvchg-PJX110-v2.4.3-pjx.1.zip ./src/build.sh --pack-only
+ZIP_NAME=cvchg-PJX110-v1.0.0-alpha.7.zip ./src/build.sh --pack-only
 ```
 
 输出在 `产物/`。不要直接将源码 ZIP 刷入手机。内核输入：
