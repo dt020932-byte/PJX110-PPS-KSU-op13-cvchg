@@ -22,7 +22,7 @@
 #     LLVM_BIN=/usr/lib/llvm-18/bin    # 可选覆盖 LLVM 工具链目录
 #     PYTHON_ELF=python3               # 可选覆盖含 pyelftools 的 python3 路径
 #     RUST_TARGET=aarch64-unknown-linux-musl
-#     ZIP_NAME=cvchg-PJX110-v1.0.0-alpha.7.zip        # 可选覆盖导出 zip 文件名
+#     ZIP_NAME=VoltFlow-PJX110-v1.0.0-alpha.7.zip        # 可选覆盖导出 zip 文件名
 # ============================================================================
 set -eo pipefail
 
@@ -486,7 +486,7 @@ EOF
     fi
     VER="$(awk -F= '$1=="version"{print $2; exit}' "$MODPKG/module.prop" 2>/dev/null | tr -d '\r[:space:]')"
     [ -n "$VER" ] || { echo "错误: 无法从 module.prop 解析 version" >&2; exit 1; }
-    [ -n "${ZIP_NAME:-}" ] || ZIP_NAME="cvchg-PJX110-${VER}.zip"
+    [ -n "${ZIP_NAME:-}" ] || ZIP_NAME="VoltFlow-PJX110-${VER}.zip"
     echo ""
     echo "== 打包模块 $ZIP_NAME (ko_count=$KO_VERIFIED) =="
     cd "$MODPKG"

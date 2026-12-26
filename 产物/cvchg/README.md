@@ -126,7 +126,7 @@ cvchg/
 
 ## 安装、日志与 WebUI 操作
 
-1. **安装 / 覆盖升级**：在 KernelSU 或 Magisk 管理器中刷入 `cvchg-PJX110-v1.0.0-alpha.7.zip`并重启。覆盖升级自动保留已有 `cvchg.conf` 与 `logs/`（并自动迁移旧键 `CAP_MAX -> UFCS_CAP_MAX`）；全新安装自动执行 `bin/cvchg init-conf` 按当前机型运行时 DT + sysfs 自动写入安全标定配置。新机型可在 Root 终端（`#`）直接执行 `/data/adb/modules/cvchg/bin/cvchg recon`（不加双引号）一键采集脱敏侦察信息。
+1. **安装 / 覆盖升级**：在 KernelSU 或 Magisk 管理器中刷入 `VoltFlow-PJX110-v1.0.0-alpha.7.zip`并重启。覆盖升级自动保留已有 `cvchg.conf` 与 `logs/`（并自动迁移旧键 `CAP_MAX -> UFCS_CAP_MAX`）；全新安装自动执行 `bin/cvchg init-conf` 按当前机型运行时 DT + sysfs 自动写入安全标定配置。新机型可在 Root 终端（`#`）直接执行 `/data/adb/modules/cvchg/bin/cvchg recon`（不加双引号）一键采集脱敏侦察信息。
 2. **日志与历史记录**：
    - 运行日志：`/data/adb/modules/cvchg/logs/cvchg.log`（超过 512KB 自动轮转，固定保留 3 份：`cvchg.log`、`.1`、`.2`）。
    - 会话记录：`logs/cvchg-run-<epoch>.csv`（历史会话自动压缩为 `.csv.gz` 并**永久保留**，不会自动删除；可在 WebUI 总览卡片、会话列表或详情弹窗中手动删除，正在写入的当前会话受保护禁止误删）。

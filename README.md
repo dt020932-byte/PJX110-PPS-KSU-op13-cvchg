@@ -1,8 +1,8 @@
-# PJX110 · PPS 55 W 与恒压充电控制
+# 伏流 · VoltFlow · PJX110 PPS 55 W 与恒压充电控制
 
 **OnePlus Ace 3 Pro** · KernelSU · ARM64 · **Alpha.7** · `v1.0.0-alpha.7`
 
-[下载已发布版本](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/download/v1.0.0-alpha.7/cvchg-PJX110-v1.0.0-alpha.7.zip) · [发布说明](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v1.0.0-alpha.7) · [历史版本](CHANGELOG.md) · [安装与恢复](产物/cvchg/PJX110.md) · [源码构建](BUILD-PJX110.md) · [开源许可](#上游与许可)
+[下载已发布版本](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/download/v1.0.0-alpha.7/VoltFlow-PJX110-v1.0.0-alpha.7.zip) · [发布说明](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v1.0.0-alpha.7) · [历史版本](CHANGELOG.md) · [安装与恢复](产物/cvchg/PJX110.md) · [源码构建](BUILD-PJX110.md) · [开源许可](#上游与许可)
 
 本项目面向一加 Ace 3 Pro（PJX110），将 PJX110-PPS-KSU 的 PPS 运行时与 op13-cvchg 的恒压、温控和监测功能集成到一个 KernelSU 模块。启动时先验证充电驱动及内核文件，待 USB 断开后在内存中启用 PPS 55 W 档位，回读成功后启动 cvchg。无需另装 PPS 模块，保留原厂 DTBO。
 
@@ -30,9 +30,9 @@
 
 | 配套文件 | 用途 |
 | --- | --- |
-| `cvchg-PJX110-v1.0.0-alpha.7.zip` | **在 KernelSU 中安装这个 ZIP** |
+| `VoltFlow-PJX110-v1.0.0-alpha.7.zip` | **在 KernelSU 中安装这个 ZIP** |
 | `PJX110-SHA256SUMS.txt` | 校验当前安装包与配套源码包 |
-| `cvchg-PJX110-v1.0.0-alpha.7-source.zip` | 配套源码、许可证和两个上游 `.ko` 文件，供复建使用 |
+| `VoltFlow-PJX110-v1.0.0-alpha.7-source.zip` | 配套源码、许可证和两个上游 `.ko` 文件，供复建使用 |
 
 1. 备份原 `cvchg.conf`。若用过 PPS 刷分区模式，先按 [PPS 上游说明](https://github.com/qimaoww/PJX110-PPS-KSU) 恢复当前固件的原厂 DTBO。
 2. 卸载独立的 `PJX110_PPS_KSU`，禁用其他充电、温控或协议修改模块，拔掉 USB 线并重启。
