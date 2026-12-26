@@ -1,15 +1,17 @@
-# PJX110 · PPS 55 W 与恒压充电控制
+# 伏流 · VoltFlow · PJX110 PPS 55 W 与恒压充电控制
 
-**OnePlus Ace 3 Pro** · KernelSU · ARM64 · **Alpha.6（本地构建）** · `v2.4.3-pjx.1`
+> 伏流使用独立 ID `voltflow_pjx110`。首次迁移请备份配置、卸载旧 cvchg 和独立 PPS 模块，拔线重启后再安装。仅同 ID 升级可保留配置。
 
-[下载已发布版本](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/download/v2.4.3-pjx.1/cvchg-PJX110-v2.4.3-pjx.1.zip) · [发布说明](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v2.4.3-pjx.1) · [历史版本](CHANGELOG.md) · [安装与恢复](产物/cvchg/PJX110.md) · [源码构建](BUILD-PJX110.md) · [开源许可](#上游与许可)
+**OnePlus Ace 3 Pro** · KernelSU · ARM64 · **Alpha.6** · `v1.0.0-alpha.6`
+
+[下载已发布版本](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/download/v1.0.0-alpha.6/VoltFlow-PJX110-v1.0.0-alpha.6.zip) · [发布说明](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v1.0.0-alpha.6) · [历史版本](CHANGELOG.md) · [安装与恢复](产物/cvchg/PJX110.md) · [源码构建](BUILD-PJX110.md) · [开源许可](#上游与许可)
 
 本项目面向一加 Ace 3 Pro（PJX110），将 PJX110-PPS-KSU 的 PPS 运行时与 op13-cvchg 的恒压、温控和监测功能集成到一个 KernelSU 模块。启动时先验证充电驱动及内核文件，待 USB 断开后在内存中启用 PPS 55 W 档位，回读成功后启动 cvchg。无需另装 PPS 模块，保留原厂 DTBO。
 
 > [!WARNING]
 > 本项目由社区独立维护，未经一加官方认证。当前整合版尚未在 PJX110 实机验证。内核修改、壳温注入和温区调整可能导致异常发热、重启或硬件损坏。请先备份配置并确认可进入 KernelSU 安全模式。首次测试须全程看护，出现异常立即拔线、禁用模块并完整重启。
 
-当前模块的版本代码为 `versionCode=154`。历史包中存在较高的版本代码，请以[构建记录](CHANGELOG.md)和 SHA-256 识别。更新需手动下载。
+历史内测版 v1.0.0-alpha.6（versionCode=156）。请核对本版的 SHA-256 校验清单。
 
 **Alpha.6** 支持单独设置 PPS 恒压电量门限。开启稳功率后，控制器会过滤单次总线电压下探，电压回升或电流上限降低时立即收紧请求。
 
@@ -30,18 +32,18 @@
 
 | 配套文件 | 用途 |
 | --- | --- |
-| `cvchg-PJX110-v2.4.3-pjx.1.zip` | **在 KernelSU 中安装这个 ZIP** |
+| `VoltFlow-PJX110-v1.0.0-alpha.6.zip` | **在 KernelSU 中安装这个 ZIP** |
 | `PJX110-SHA256SUMS.txt` | 校验当前安装包与配套源码包 |
-| `cvchg-PJX110-v2.4.3-pjx.1-source.zip` | 配套源码、许可证和两个上游 `.ko` 文件，供复建使用 |
+| `VoltFlow-PJX110-v1.0.0-alpha.6-source.zip` | 配套源码、许可证和两个上游 `.ko` 文件，供复建使用 |
 
 1. 备份原 `cvchg.conf`。若用过 PPS 刷分区模式，先按 [PPS 上游说明](https://github.com/qimaoww/PJX110-PPS-KSU) 恢复当前固件的原厂 DTBO。
 2. 卸载独立的 `PJX110_PPS_KSU`，禁用其他充电、温控或协议修改模块，拔掉 USB 线并重启。
-3. 用 KernelSU 安装上表中的模块 ZIP。模块沿用 `id=cvchg`，会覆盖已安装的 cvchg。预检失败时请先排查原因，勿绕过检查。
+3. 用 KernelSU 安装上表中的模块 ZIP。请先备份并卸载旧 cvchg，拔线重启后再安装。新 ID 为 voltflow_pjx110，旧配置不会自动迁移。预检失败时请先排查原因，勿绕过检查。
 4. 再次拔线重启。若带线启动，服务会等待拔线。先核对下方日志，确认启动顺序后再连接充电器。
 
 ## 如何确认生效
 
-在 `/data/adb/modules/cvchg/logs/cvchg.log` 中查找**本次启动**的两条记录，顺序应为：
+在 `/data/adb/modules/voltflow_pjx110/logs/cvchg.log` 中查找**本次启动**的两条记录，顺序应为：
 
 ```text
 PPS55 ready: status=2 profile=55 boost=0 MAX_VOTER=5000

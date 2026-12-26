@@ -4,7 +4,7 @@
 
 ## 复建安装包
 
-建议使用同一次发布中的 `cvchg-PJX110-v2.4.3-pjx.1-source.zip`，按 `PJX110-SHA256SUMS.txt` 校验。若从 Git 仓库或 GitHub 自动生成的源码包开始，请按下方路径补齐两个 `.ko`。上游工作流归档于 `docs/upstream-build.yml`，不自动执行。
+建议使用同一次发布中的 `VoltFlow-PJX110-v1.0.0-alpha.6-source.zip`，按 `PJX110-SHA256SUMS.txt` 校验。若从 Git 仓库或 GitHub 自动生成的源码包开始，请按下方路径补齐两个 `.ko`。上游工作流归档于 `docs/upstream-build.yml`，不自动执行。
 
 Linux，Bash、Rust 1.90.0、Clippy、binutils、Python 3 + pyelftools、mksh、Node.js、zip、sha256sum。在解压后的源码根目录运行：
 
@@ -12,7 +12,7 @@ Linux，Bash、Rust 1.90.0、Clippy、binutils、Python 3 + pyelftools、mksh、
 rustup target add aarch64-unknown-linux-musl
 rustup component add clippy
 ./src/build.sh --rust
-ZIP_NAME=cvchg-PJX110-v2.4.3-pjx.1.zip ./src/build.sh --pack-only
+ZIP_NAME=VoltFlow-PJX110-v1.0.0-alpha.6.zip ./src/build.sh --pack-only
 ```
 
 输出在 `产物/`。不要直接将源码 ZIP 刷入手机。内核输入：
@@ -22,7 +22,7 @@ ZIP_NAME=cvchg-PJX110-v2.4.3-pjx.1.zip ./src/build.sh --pack-only
 
 ## 修改记录
 
-2026-12-25，pjx.1 在上游 cvchg v2.4.3 基础上：`src/rust/pjx.rs` 新增 PPS 动态加载，`main.rs`、`service.rs` 管理启动和写入顺序；`config.rs`、模块配置和 WebUI 限制 PPS 上限；`pjx_tests.rs`、`tests.rs` 覆盖匹配和状态验证。`control/replay.rs` 和 `tests.rs` 各有一处等价的 Clippy 清理。更新了安装脚本、打包脚本、版本与说明。
+2026-12-25，Alpha.1 在上游 cvchg v2.4.3 基础上：`src/rust/pjx.rs` 新增 PPS 动态加载，`main.rs`、`service.rs` 管理启动和写入顺序；`config.rs`、模块配置和 WebUI 限制 PPS 上限；`pjx_tests.rs`、`tests.rs` 覆盖匹配和状态验证。`control/replay.rs` 和 `tests.rs` 各有一处等价的 Clippy 清理。更新了安装脚本、打包脚本、版本与说明。
 
 2026-12-25，在 `control/engine.rs`、`control/pid.rs` 和 `control/proto.rs` 中增加按反馈提前升流的逻辑，更新了配置、WebUI、日志与测试。`cargo test sim_pps_fast_ramp_waits_for_feedback -- --nocapture` 可重跑三组模拟。
 
