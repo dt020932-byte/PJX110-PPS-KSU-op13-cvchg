@@ -120,6 +120,7 @@
     ["ENGAGE_RESUME_TEMP",      "inEngageResumeTemp", "恢复阈值 RESUME_TEMP",     10, 475,   false],
     ["UFCS_CAP_MAX",            "inCapMax",           "UFCS_CAP_MAX",            1,  9100,  false],
     ["PPS_CAP_MAX",             "inPpsCapMax",        "PPS_CAP_MAX",             1,  5000,  false],
+    ["PPS_SOC_CV_ONLY",         "inPpsSocCv",        "PPS 恒压电量门限",         1,     0,  false],
     ["PPS_HOLD_W",              "inPpsHoldW",         "PPS 稳功率",               1,     0,  false],
     ["SVOOC_CAP_MAX",           "inSvoocCapMax",      "SVOOC_CAP_MAX",           1,  9100,  false],
     ["SOC_CV_ONLY",             "inSocCv",            "SOC_CV_ONLY",             1,  85,    false],
@@ -485,6 +486,11 @@
       return null;
     }
     // 前端先按 min/max 预校验，避免无效值下发后端
+    if (id === "inPpsSocCv" && !Number.isInteger(n)) {
+      toast("PPS 恒压电量门限请填 0–90 的整数");
+      el.focus();
+      return null;
+    }
     if (id === "inPpsHoldW" && n !== 0 && (n < 30 || n > 55 || !Number.isInteger(n))) {
       toast("PPS 稳功率请填 30–55 的整数，填 0 关闭");
       el.focus();
@@ -1491,6 +1497,54 @@
     }
   }
 
+  // This window is local to the WebUI. Never bridge unplug or suspended polling.
+  var liveWindow = null;
+  function liveLimitHint(d) {
+    var phase = d.CTL_PHASE;
+    if (phase !== 'engaged') return PHASE_MAP[phase] ? PHASE_MAP[phase].text : '状态待确认';
+    var target = num(d.LAST_TARGET_MA, 0), ceiling = num(d.DYN_CEILING, 0), cap = num(d.DYN_CAP, 0);
+    if (target <= 0) return '等待电流反馈';
+    if (ceiling > 0 && ceiling < cap && target >= ceiling - 50) return '接近温控上限';
+    if (cap > 0 && target >= cap - 50) return '接近动态电流上限';
+    return '调节中';
+  }
+
+  function updateLivePower(d, now) {
+    var svg = $('livePowerPlot');
+    if (!svg) return;
+    var online = d.WIRED_ONLINE === '1';
+    var pack = Number(d.PACK_MW);
+    if (!online || !d.PACK_MW || !Number.isFinite(pack) || pack < 0 || !d.IBAT_MA || !Number.isFinite(Number(d.IBAT_MA))) {
+      liveWindow = null;
+      svg.setAttribute('display', 'none');
+      setText('liveStats', '');
+      setText('liveLimit', online ? '等待有效采样' : '连接电源后开始监测');
+      return;
+    }
+    var w = (Number(d.IBAT_MA) > 0 ? -1 : 1) * pack / 1000;
+    var a = liveWindow;
+    if (!a || now < a.last || now - a.last > POLL_MS * 4 || a.proto !== d.CHARGE_TYPE) {
+      a = liveWindow = { start: now, last: now, prev: w, peak: w, area: 0, proto: d.CHARGE_TYPE, points: [] };
+    }
+    a.area += (now - a.last) * (a.prev + w) / 2;
+    a.peak = Math.max(a.peak, w);
+    a.last = now;
+    a.prev = w;
+    a.points.push([now, w]);
+    while (a.points.length > 120 || a.points[0][0] < now - 120000) a.points.shift();
+    var avg = now > a.start ? a.area / (now - a.start) : w;
+    setText('liveStats', '监测 ' + fmtDuration((now - a.start) / 1000) + ' · 均值 ' + avg.toFixed(1) + ' W · 峰值 ' + a.peak.toFixed(1) + ' W');
+    var cutoff = num(d.CFG_PPS_SOC_CV_ONLY, 0) || num(d.CFG_SOC_CV_ONLY, 85);
+    setText('liveLimit', liveLimitHint(d) + (d.CHARGE_TYPE === '8' ? ' · PPS 恒压门限 ' + cutoff + '%' : ''));
+    var lo = 0, hi = 55;
+    a.points.forEach(function (p) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); });
+    var span = Math.max(POLL_MS * 4, now - a.points[0][0]);
+    $('liveLine').setAttribute('points', a.points.map(function (p) {
+      return (300 - 300 * (now - p[0]) / span).toFixed(1) + ',' + (46 - 42 * (p[1] - lo) / (hi - lo)).toFixed(1);
+    }).join(' '));
+    svg.setAttribute('display', a.points.length > 1 ? 'block' : 'none');
+  }
+
   function renderStatus(d) {
     d.CFG_UFCS_ENABLE = d.CFG_UFCS_ENABLE === "0" ? "0" : "1";
     d.CFG_VOOC_ENABLE = d.CFG_VOOC_ENABLE === "0" ? "0" : "1";
@@ -1515,6 +1569,7 @@
     };
 
     renderOverviewStatus(d, ctx);
+    updateLivePower(d, Date.now());
     renderTuningPills(d, ctx);
     renderDiagMetrics(d, ctx);
 
@@ -2164,7 +2219,7 @@
       if (f === "events") {
         if (l.indexOf("PPS_FAST_RAMP ") !== -1) { filtered.push(l); continue; }
         if (l.indexOf("PPS_HOLD ") !== -1) { filtered.push(l); continue; }
-        if (/ENGAGE|RE-ENGAGE|CAP |CV_ONLY|CV_UNLATCH|HIGH_SOC_GENTLE_RAMP|HIGH_TEMP_RELEASE|HIGH_TEMP_HOLD|HIGH_TEMP_BOOT_HOLD|HIGH_TEMP_RESUME|LOW_TEMP_RELEASE|LOW_TEMP_HOLD|LOW_TEMP_RESUME|HIGH_R_MODE|IR_DROP_HOLD|KERNEL_SAFETY|TFG_PROTECT|ADSP_VOOC_ASSIST|TIMER_RESET|TR_VERIFY|TR_LATCH|SVOOC_TR_VERIFY|SVOOC_TR_LATCH|PPS_FLOOR_RELIEF|TERMINATE|DONE_FULL_RESUME|WARM_HOOK|FULL_HOOK|LADDER_HOOK|LADDER_MV|PDO_HOOK|SVOOC_FULL_HOOK|SVOOC_WARM_HOOK|PLC_BYPASS|PLC_RESUME|SHELL_INJECT|BYPASS_FORCE_BUCK|BUS_DROP|DROP_RESET|DROP_DECAY|FAILSAFE|SOFT_CAP_LOCKED|HARD_RED|EMERG|PROTO_SWITCH|PROTO_LOST|UFCS_ENABLE|VOOC_ENABLE|PPS_ENABLE|ALL_PROTOCOLS_DISABLED|STOP_AND_CLEAR|CONTROLLER_PANIC|start /.test(l)) filtered.push(l);
+        if (/PPS_HOLD|PPS_FAST_RAMP|ENGAGE|RE-ENGAGE|CAP |CV_ONLY|CV_UNLATCH|HIGH_SOC_GENTLE_RAMP|HIGH_TEMP_RELEASE|HIGH_TEMP_HOLD|HIGH_TEMP_BOOT_HOLD|HIGH_TEMP_RESUME|LOW_TEMP_RELEASE|LOW_TEMP_HOLD|LOW_TEMP_RESUME|HIGH_R_MODE|IR_DROP_HOLD|KERNEL_SAFETY|TFG_PROTECT|ADSP_VOOC_ASSIST|TIMER_RESET|TR_VERIFY|TR_LATCH|SVOOC_TR_VERIFY|SVOOC_TR_LATCH|PPS_FLOOR_RELIEF|TERMINATE|DONE_FULL_RESUME|WARM_HOOK|FULL_HOOK|LADDER_HOOK|LADDER_MV|PDO_HOOK|SVOOC_FULL_HOOK|SVOOC_WARM_HOOK|PLC_BYPASS|PLC_RESUME|SHELL_INJECT|BYPASS_FORCE_BUCK|BUS_DROP|DROP_RESET|DROP_DECAY|FAILSAFE|SOFT_CAP_LOCKED|HARD_RED|EMERG|PROTO_SWITCH|PROTO_LOST|UFCS_ENABLE|VOOC_ENABLE|PPS_ENABLE|ALL_PROTOCOLS_DISABLED|STOP_AND_CLEAR|CONTROLLER_PANIC|start /.test(l)) filtered.push(l);
       } else if (f === "warn") {
         if (/FAILSAFE|SOFT_CAP_LOCKED|HARD_RED|EMERG|BUS_DROP|DROP_GATE|drop limit|HIGH_TEMP_RELEASE|HIGH_TEMP_HOLD|HIGH_TEMP_BOOT_HOLD|LOW_TEMP_RELEASE|LOW_TEMP_HOLD|HIGH_R_MODE|IR_DROP_HOLD|KERNEL_SAFETY|TFG_PROTECT|ADSP_VOOC_ASSIST_RELEASE|LADDER_HOOK_DEAD|ALL_PROTOCOLS_DISABLED|STOP_AND_CLEAR|CONTROLLER_PANIC|PANIC|FAIL|ERROR|MISSING|REPLUG|RELEASE_ALL|CLEANUP|PROTO_LOST|TR_LATCH|SVOOC_TR_LATCH|TIMER_RESET_GRACE_EXPIRED/.test(l)) filtered.push(l);
       } else {

@@ -6,6 +6,7 @@
 
 | 构建 | 日期 | 版本 / versionCode | 主要变更 | 安装包摘要 |
 | --- | --- | --- | --- | --- |
+| Alpha.6（本地） | 2026-12-26 | pjx.1 / 154 | PPS 独立恒压门限、总线电压抗抖、实时功率监测 | `6743021a734b` |
 | [Alpha.5](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v2.4.3-pjx.1) | 2026-12-26 | pjx.1 / 154 | 可选延伸至 90% 前，新增电池端功率仿真 | `a2a9dec5954a` |
 | [Alpha.4](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/download/v2.4.3-pjx.1/Archive-Alpha.4-pjx.1.zip) | 2026-12-26 | pjx.1 / 154 | 恢复窗口扩展至 85% 前，统一滚动测试版本号 | `08c39cb921b6` |
 | [Alpha.3](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/download/v2.4.3-pjx.1/Archive-Alpha.3-pjx.3.zip) | 2026-12-26 | pjx.3 / 156 | 新增稳功率与低于 75% 的短时降档恢复 | `0c004fe2ad5c` |

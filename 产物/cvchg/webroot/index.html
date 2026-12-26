@@ -94,6 +94,12 @@
               <span class="hero-unit">W</span>
             </div>
           </div>
+          <svg id="livePowerPlot" display="none" width="100%" height="50" viewBox="0 0 300 50" preserveAspectRatio="none" role="img" aria-label="最近两分钟内的电池包功率趋势">
+            <path d="M0 46H300 M0 25H300 M0 4H300" stroke="var(--coui-divider)" stroke-dasharray="3 4"/>
+            <polyline id="liveLine" fill="none" stroke="var(--coui-primary)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+          </svg>
+          <div class="hero-sub-title" id="liveStats"></div>
+          <div class="hero-sub-title" id="liveLimit">等待采样</div>
         </section>
 
         <!-- 双列 KPI 摘要卡 -->
@@ -341,7 +347,7 @@
           </label>
           <div class="list-sep"></div>
           <label class="field-row" for="inPpsHoldW">
-            <span class="field-text"><span class="field-title">PPS 稳功率（测试）</span><span class="field-sub">0 关闭，30–55 W。限制总线输入请求。短暂降档后最多加快恢复至 90% 前，受下方 CV 电量门限和温压保护限制。</span></span>
+            <span class="field-text"><span class="field-title">PPS 稳功率（测试）</span><span class="field-sub">0 关闭，30–55 W。限制总线输入请求。短暂降档后最多加快恢复至 90% 前，受 PPS 恒压电量门限和温压保护限制。</span></span>
             <span class="field-input"><input id="inPpsHoldW" type="number" inputmode="numeric" step="1" min="0" max="55"><em>W</em></span>
           </label>
           <div class="list-sep"></div>
@@ -350,8 +356,13 @@
             <span class="field-input"><input id="inSvoocCapMax" type="number" inputmode="numeric" step="100" min="500" max="12700"><em>mA</em></span>
           </label>
           <div class="list-sep"></div>
+          <label class="field-row" for="inPpsSocCv">
+            <span class="field-text"><span class="field-title">PPS 恒压电量门限</span><span class="field-sub">0 跟随通用设置，1–90% 仅对 PPS 生效。电压保护优先。</span></span>
+            <span class="field-input"><input id="inPpsSocCv" type="number" inputmode="numeric" step="1" min="0" max="90"><em>%</em></span>
+          </label>
+          <div class="list-sep"></div>
           <label class="field-row" for="inSocCv">
-            <span class="field-text"><span class="field-title">CV 电量门限 SOC_CV</span><span class="field-sub">0 – 100%，默认 85%。调整会影响所有协议。</span></span>
+            <span class="field-text"><span class="field-title">通用 CV 电量门限</span><span class="field-sub">0 – 100%，默认 85%。PPS 可单独设置。</span></span>
             <span class="field-input"><input id="inSocCv" type="number" inputmode="numeric" step="1" min="0" max="100"><em>%</em></span>
           </label>
           <div class="list-sep"></div>
