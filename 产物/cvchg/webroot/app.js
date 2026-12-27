@@ -1123,9 +1123,11 @@
     setText("thermalCeilLabel", is1s ? "11V 总线温控上限" : "温控电流上限");
 
     var rawIbat = num(d.IBAT_MA, 0);
-    var packMw = num(d.PACK_MW, 0);
+    var packMw = Number(d.PACK_MW);
+    if (!Number.isFinite(packMw) || packMw < 0) packMw = 0;
     var isDischarging = rawIbat > 0 && packMw > 0;
-    var pwrW = (isDischarging && packMw >= 50 ? "-" : "") + (packMw / 1000).toFixed(1);
+    var validPackPower = Number.isFinite(Number(d.PACK_MW)) && Number(d.PACK_MW) >= 0 && Number(d.VBAT_MV) > 0;
+    var pwrW = validPackPower ? ((isDischarging && packMw >= 50 ? "-" : "") + (packMw / 1000).toFixed(1)) : "—";
     setText("heroPower", pwrW);
     setText("heroKicker", d.WIRED_ONLINE === "1"
       ? (isDischarging ? (cellSeries + "S 实时包功率 · 净放电") : (cellSeries + "S 实时包功率"))
@@ -1530,7 +1532,7 @@
     if (!svg) return;
     var online = d.WIRED_ONLINE === '1';
     var pack = Number(d.PACK_MW);
-    if (!online || !d.PACK_MW || !Number.isFinite(pack) || pack < 0 || !d.IBAT_MA || !Number.isFinite(Number(d.IBAT_MA))) {
+    if (!online || !Number.isFinite(pack) || pack < 0 || !d.IBAT_MA || !Number.isFinite(Number(d.IBAT_MA)) || !Number.isFinite(Number(d.VBAT_MV)) || Number(d.VBAT_MV) <= 0) {
       liveWindow = null;
       renderPpsSample(null, d);
       svg.setAttribute('display', 'none');
@@ -1560,9 +1562,12 @@
     var lo = 0, hi = 55;
     a.points.forEach(function (p) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); });
     var span = Math.max(POLL_MS * 4, now - a.points[0][0]);
-    $('ref45').setAttribute('d', 'M0 ' + (46 - 42 * (45 - lo) / (hi - lo)) + 'H300');
+    var range = Math.max(10, hi - lo);
+    lo = Math.min(lo, hi - range); hi = lo + range;
+    function yFor(value) { return 46 - 42 * (value - lo) / range; }
+    $('ref45').setAttribute('d', 'M0 ' + yFor(45) + 'H300');
     $('liveLine').setAttribute('points', a.points.map(function (p) {
-      return (300 - 300 * (now - p[0]) / span).toFixed(1) + ',' + (46 - 42 * (p[1] - lo) / (hi - lo)).toFixed(1);
+      return (300 - 300 * (now - p[0]) / span).toFixed(1) + ',' + yFor(p[1]).toFixed(1);
     }).join(' '));
     svg.setAttribute('display', a.points.length > 1 ? 'block' : 'none');
   }
@@ -1627,16 +1632,22 @@
     return scale === 10 ? (intVal / 10).toFixed(1) : String(intVal);
   }
 
-  var performancePairs = ['PPS_ENABLE=1', 'PPS_FAST_RAMP=1', 'PPS_CAP_MAX=5000', 'PPS_HOLD_W=55', 'PPS_SOC_CV_ONLY=90'];
-  function updatePresetHint() {
-    var d = state.status;
-    var applied = d && performancePairs.every(function (pair) {
+  var performanceOnPairs = ['PPS_ENABLE=1', 'PPS_FAST_RAMP=1', 'PPS_CAP_MAX=5000', 'PPS_HOLD_W=55', 'PPS_SOC_CV_ONLY=90'];
+  var performanceOffPairs = ['PPS_FAST_RAMP=0', 'PPS_HOLD_W=0', 'PPS_SOC_CV_ONLY=0'];
+  function presetEnabled(d) {
+    return !!d && performanceOnPairs.every(function (pair) {
       var parts = pair.split('=');
       return d['CFG_' + parts[0]] === parts[1];
     });
-    var hint = !d ? '等待读取配置' : state.dirty ? '请先应用或撤销其他修改' : applied ? '性能档已启用' :
-      d.WIRED_ONLINE !== '0' ? '请拔线后再切换' : '';
-    $('vfApply').disabled = !!hint;
+  }
+  function updatePresetHint() {
+    var d = state.status, enabled = presetEnabled(d);
+    var hint = !d ? '等待读取配置' : state.dirty ? '请先应用或撤销其他修改' :
+      d.WIRED_ONLINE !== '0' ? '请拔线后再切换' : enabled ? '当前已启用。点击可关闭快速爬升、稳功率与高电量门限。' : '当前关闭。仅在拔线后应用，可能增加发热。';
+    var button = $('vfApply');
+    button.disabled = !!(!d || state.dirty || d.WIRED_ONLINE !== '0');
+    button.textContent = enabled ? '关闭 PPS 性能档' : '启用 PPS 性能档';
+    button.setAttribute('aria-pressed', enabled ? 'true' : 'false');
     setText('vfHint', hint);
   }
 
@@ -3133,7 +3144,8 @@
           toast('请确认已拔线且没有待保存修改');
           return;
         }
-        if (await applyConfPairs(performancePairs, {deferStatus:true, keepDirty:true})) {
+        var pairs = presetEnabled(current) ? performanceOffPairs : performanceOnPairs;
+        if (await applyConfPairs(pairs, {deferStatus:true, keepDirty:true})) {
           if (!state.dirty) fillTuningForm(state.status);
           await loadStatus(true);
         }

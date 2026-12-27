@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <title>伏流 · VoltFlow</title>
+  <title>VoltFlow</title>
   <!-- 首帧防白闪 -->
   <style>
     html { height: 100%; background: #f4f6f5; }
@@ -64,7 +64,7 @@
 
       <!-- TAB 0: 首页总览 -->
       <section class="tab-panel active" id="tab-overview" role="tabpanel" aria-labelledby="dock-tab-0">
-        <h1 class="page-title">伏流 · 充电总览</h1>
+        <h1 class="page-title">VoltFlow · 充电总览</h1>
 
         <div class="notices" id="notices" aria-live="polite"></div>
 
@@ -81,7 +81,7 @@
                 <span id="phaseText">连接中</span>
                 <span class="mini-tag blue" id="protoChip">协议 —</span>
               </div>
-              <div class="hero-sub-title" id="heroKicker">实时包功率</div>
+              <div class="hero-sub-title" id="heroKicker">电池包净功率</div>
             </div>
           </div>
 
@@ -272,8 +272,8 @@
 
         <section class="coui-card vfPreset">
           <strong>PPS 性能档</strong>
-          <p>开启 PPS 和快速爬升，设为 5000 mA、稳功率 55 W、恒压门限 90%。可能增加发热，保留其他协议和温压保护设置。</p>
-          <button type="button" id="vfApply">一键应用性能档</button>
+          <p>可切换一组 PPS 参数：快速爬升、5000 mA 上限、55 W 稳功率与 90% 恒压门限。新装默认关闭。功率读数来自电池包侧，不代表充电器输入功率。</p>
+          <button type="button" id="vfApply">启用 PPS 性能档</button>
           <p id="vfHint" role="status">请先拔线</p>
         </section>
         <div class="section-label">快充协议</div>

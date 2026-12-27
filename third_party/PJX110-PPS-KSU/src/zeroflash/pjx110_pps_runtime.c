@@ -140,7 +140,7 @@ extern char __this_module;
 /* Module parameters: controls */
 int activate = 0;
 int profile = 33;          /* writable hot-switch: 0 (stock), 33 (33W), 55 (55W) */
-int pps_first = 0;         /* 0=UFCS/VOOC->PPS->PD, 1=PPS->UFCS/VOOC->PD */
+int pps_first = 0;         /* 1=PPS->UFCS->SVOOC, then remaining stock protocols */
 int boost = 0;             /* writable hot-switch: 0=stock, 1=balanced silicon_1 boost, 2=turbo max-speed */
 
 /* Module parameters: verified per-firmware struct offsets (defaults: PJX110_16.0.2.400) */
@@ -645,10 +645,19 @@ static int apply_runtime_profile(int target, int use_pps_first, int with_votable
 		pps_entry.dyn_max_power_mw = mw;
 
 		if (use_pps_first) {
-			/* PPS first, then original 5 protocols in stock order */
-			out_tbl[0] = pps_entry;
+			/* Preferred order: PPS, UFCS, SVOOC, then remaining stock entries. */
+			pos = 0;
+			out_tbl[pos++] = pps_entry;
 			for (i = 0; i < 5; ++i)
-				out_tbl[i + 1] = g_orig_table[i];
+				if (g_orig_table[i].type == CHG_PROTOCOL_UFCS)
+					out_tbl[pos++] = g_orig_table[i];
+			for (i = 0; i < 5; ++i)
+				if (g_orig_table[i].type == CHG_PROTOCOL_VOOC)
+					out_tbl[pos++] = g_orig_table[i];
+			for (i = 0; i < 5; ++i)
+				if (g_orig_table[i].type != CHG_PROTOCOL_UFCS &&
+				    g_orig_table[i].type != CHG_PROTOCOL_VOOC)
+					out_tbl[pos++] = g_orig_table[i];
 		} else {
 			/* Keep UFCS & VOOC ahead of PPS (preserving 100W SuperVOOC & 33W UFCS),
 			 * then PPS, then PD/QC/BC1.2 in original relative order. */

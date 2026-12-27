@@ -2,16 +2,16 @@
 
 [简体中文](README.md) | [English](README_EN.md)
 
-**OnePlus Ace 3 Pro** · KernelSU · ARM64 · **Alpan.8 test release** · `v1.0.0-alpha.8`
+**OnePlus Ace 3 Pro** · KernelSU · ARM64 · **Alpan.9 test build (unreleased)** · `v1.0.0-alpha.9`
 
-[Download Alpan.8](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/download/v1.0.0-alpha.8/VoltFlow-PJX110-v1.0.0-alpha.8.zip) · [Release notes](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v1.0.0-alpha.8) · [Version history](CHANGELOG.md) · [Installation and recovery](产物/cvchg/PJX110.md) · [Build from source](BUILD-PJX110.md) · [Licenses](#upstream-and-licenses)
+[Download published builds](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases) · [Alpan.9 changes](CHANGELOG.md#alpan9--159) · [Version history](CHANGELOG.md) · [Installation and recovery](产物/cvchg/PJX110.md) · [Build from source](BUILD-PJX110.md) · [Licenses](#upstream-and-licenses)
 
 VoltFlow combines the PPS runtime from PJX110-PPS-KSU with constant-voltage charging, thermal management, and monitoring from op13-cvchg in one KernelSU module. At startup, it checks the charging driver and required kernel files. When USB is disconnected, it enables the 55 W PPS profile in memory, verifies the result, and then starts cvchg. No separate PPS module is required. The factory DTBO is retained.
 
 > [!WARNING]
 > This is an independently maintained community project and is not certified by OnePlus. The integrated release has not been verified on a PJX110 device. Kernel changes, case-temperature injection, and temperature-zone adjustments can cause abnormal heat, reboots, or hardware damage. Back up your configuration and make sure KernelSU safe mode is available. Supervise every test. If anything behaves abnormally, disconnect the charger, disable the module, and reboot fully.
 
-The current release is versionCode 158. On a fresh install or reset, the PPS performance preset is enabled after successful calibration. Upgrades with the same module ID retain existing configuration. With USB disconnected, the preset can also be applied from the tuning page. It does not change other protocols, temperature settings, or voltage settings.
+The current release is versionCode 159. Compared with Alpan.8, fresh installs and upgrades leave the PPS performance preset off. With USB disconnected, the tuning page can enable or disable it. Protocol handshake priority is PPS, then UFCS, then SVOOC. Upgrades regenerate and validate device-calibrated defaults. Saved settings are discarded. The preset does not change other protocols, temperature settings, or voltage settings.
 
 Alpan.7 added PPS bus voltage, kernel current-limit and same-value vote readings to the home screen, along with accumulated battery-side time at or above 42 W and 45 W. The kernel limit is not a measured current. Alpan.7 also added a separate PPS constant-voltage battery threshold. With steady-power control enabled, the controller filters a single bus-voltage dip and tightens the request immediately when voltage recovers or the current ceiling drops.
 
@@ -32,13 +32,13 @@ The compatibility table contains 21 entries for ColorOS 15, 16, and 17. The PPS 
 
 | File | Purpose |
 | --- | --- |
-| `VoltFlow-PJX110-v1.0.0-alpha.8.zip` | **Install this ZIP in KernelSU.** |
-| `PJX110-SHA256SUMS.txt` | Verify the module and matching source archive. |
-| `VoltFlow-PJX110-v1.0.0-alpha.8-source.zip` | Source, licenses, and two upstream `.ko` files for rebuilding. |
+| `VoltFlow-PJX110-v1.0.0-alpha.9.zip` | **Install this ZIP in KernelSU.** |
+| `Alpha.9-SHA256SUMS.txt` | Verify the module and matching source archive. |
+| `VoltFlow-PJX110-v1.0.0-alpha.9-source.zip` | Source, licenses, and two `.ko` files for rebuilding. |
 
 1. Back up the existing `cvchg.conf`. If you previously used the PPS partition-flashing mode, restore the factory DTBO for the current firmware using the [PPS upstream instructions](https://github.com/qimaoww/PJX110-PPS-KSU).
 2. Uninstall `PJX110_PPS_KSU`, disable other charging, thermal, or protocol-modifying modules, disconnect USB, and reboot.
-3. Install the module ZIP above with KernelSU. Resolve any preflight failure before proceeding.
+3. Install the module ZIP above with KernelSU. An existing VoltFlow installation can be upgraded in place. The installer resets settings, keeps historical logs, and aborts if preflight, configuration generation, or safety validation fails.
 4. Reboot again with USB disconnected. If the phone starts while connected, the service waits for disconnection. Check the log entries below before connecting a charger.
 
 ## Confirm operation
@@ -52,20 +52,20 @@ service start ...
 
 `PPS55 ready` confirms that the kernel profile was enabled. After connecting a charger, the WebUI must show **PPS (type 8)** to confirm PPS negotiation between the phone and charger. A multi-protocol charger may choose UFCS or SuperVOOC instead.
 
-Boost is disabled in this release. `PPS_CAP_MAX` defaults to 5000 mA and accepts 500–5000 mA. After an upgrade that retains old configuration, check `PPS_ENABLE=1` and the current ceiling. **55 W is the profile ceiling**, while actual power varies with battery level, temperature, charger, and cable.
+Boost is disabled in this release. `PPS_CAP_MAX` defaults to 5000 mA and accepts 500–5000 mA. **55 W is the profile ceiling**, while actual power varies with battery level, temperature, charger, and cable.
 
 ## Settings and power readings
 
-Disconnect USB before changing values under WebUI → Tuning, then save and reconnect. Upgrades retain some existing settings, so check the effective values.
+Disconnect USB before changing values under WebUI → Tuning, then save and reconnect. After upgrading, reapply any custom settings using this version’s tuning page.
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
 | `PPS_ENABLE` | 1 | Enable PPS control. Protocol selection also depends on the device and charger. |
 | `PPS_CAP_MAX` | 5000 mA | PPS bus-current ceiling, range 500–5000 mA. |
-| `PPS_HOLD_W` | 55 | Bus power request ceiling. Set to 0 to disable. |
-| `PPS_FAST_RAMP` | 1 | Shorten the ramp wait when feedback conditions are met. |
+| `PPS_HOLD_W` | 0 | Bus power request ceiling, off by default. Set 30–55 W to enable. |
+| `PPS_FAST_RAMP` | 0 | Fast ramp is off by default. It shortens the ramp wait when feedback conditions are met. |
 | `SOC_CV_ONLY` | 85% | General constant-voltage battery threshold. |
-| `PPS_SOC_CV_ONLY` | 90 | PPS-specific threshold. Set to 0 to follow the general threshold. |
+| `PPS_SOC_CV_ONLY` | 0 | Follows the general threshold. Set 1–90 for a PPS-specific threshold. |
 
 The WebUI home screen reports battery-pack power. For example, 9 V at 5 A is 45 W at the bus, while system use and conversion losses make battery-side power lower. Use a USB power meter that supports the relevant PPS profile to verify input power. Steady-power control does not raise the negotiated voltage by itself.
 
@@ -73,7 +73,7 @@ The WebUI home screen reports battery-pack power. For example, 9 V at 5 A is 45 
 
 With USB disconnected, open WebUI → Tuning → **PPS steady power** below the PPS ceiling. Enter `40` to target about 40 W at the bus, `55` to use the available current budget, or `0` to disable it. Save, then reconnect. Steady-power control and fast ramp can be configured independently. Voltage, protocol, and thermal limits still constrain actual power, and current continues to taper during the constant-voltage phase. See the [usage guide](产物/cvchg/PJX110.md).
 
-After a brief PPS downgrade, recovery can be faster. The effective cutoff is the lower of the PPS threshold and 90%. A fresh calibration defaults to 90%. Changing the PPS threshold does not change UFCS or SuperVOOC thresholds. Per-cell voltage, temperature, sampling, and kernel protections remain active.
+After a brief PPS downgrade, recovery can be faster. The effective cutoff is the lower of the PPS threshold and 90%. A fresh calibration defaults to 0, which follows the general threshold. Changing the PPS threshold does not change UFCS or SuperVOOC thresholds. Per-cell voltage, temperature, sampling, and kernel protections remain active.
 
 A PJZ110 dual-cell substitute model was used, starting at 83.5% and dropping from 55 W to 33 W near 86% for two seconds. With steady power set to 55 W, the 8 mΩ case increased battery-side time at or above 42 W before the displayed 90% from 0 to 70 seconds when the PPS threshold changed from 85% to 90%. The single-cell peak over 200 seconds increased from 4399 to 4451 mV. The 12, 22, and 30 mΩ cases did not trigger fast recovery. At a 90% threshold, time at or above 42 W was 16, 18, and 19.2 seconds respectively. None of the four cases reached 45 W battery-side power. These simulations do not predict device behavior.
 
@@ -89,7 +89,7 @@ In a 78% start with 22 mΩ and no downgrade, both settings produced the same pow
 
 ## PPS fast ramp (test)
 
-Fresh calibration enables fast ramp by default. To change it, disconnect USB, open WebUI → Tuning → Fast charging protocol, toggle **PPS fast ramp (test)**, and save. Reconnect and confirm that the active protocol is PPS. Between 10% and 59% battery, with battery temperature at least 22°C and below 38°C, the ramp wait may drop from about 2 seconds to about 1 second when voltage, thermal, and current feedback meet the required conditions. `PPS_FAST_RAMP soc=` in the log marks an early ramp request. Turn the option off and save to restore the usual timing. Existing cvchg temperature-zone adjustment and case-temperature injection remain active, so thermal behavior differs from stock.
+Fresh calibration leaves fast ramp off by default. To change it, disconnect USB, open WebUI → Tuning → Fast charging protocol, toggle **PPS fast ramp (test)**, and save. Reconnect and confirm that the active protocol is PPS. Between 10% and 59% battery, with battery temperature at least 22°C and below 38°C, the ramp wait may drop from about 2 seconds to about 1 second when voltage, thermal, and current feedback meet the required conditions. `PPS_FAST_RAMP soc=` in the log marks an early ramp request. Turn the option off and save to restore the usual timing. Existing cvchg temperature-zone adjustment and case-temperature injection remain active, so thermal behavior differs from stock.
 
 In the dual-cell substitute model, time from takeover until estimated current reached 4 A improved from 5 to 3 seconds in the fastest case. Two other cases remained at 5 and 6 seconds. This simulation cannot predict total PJX110 charging time.
 
