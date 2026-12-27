@@ -483,7 +483,7 @@ impl PpsHoldGuard {
         if zone1_settle && self.ramp_settle_ms > 0 {
             let next = self.ramp_settle_ms.saturating_add(dt_ms as u64);
             // End only the open-CC wait early, after two 500 ms kernel steps
-            // and a fresh rise into the kernel's cell-current deadband.
+            // and fresh current tracking inside the kernel deadband.
             // The armed timer starts at 1 (0 means inactive).
             if next < PPS_RAMP_SETTLE_MS {
                 if !(fast_ramp && next > 1000 && Self::tracking_target(inp)) {
@@ -513,7 +513,8 @@ impl PpsHoldGuard {
             && inp.tfg_protect.is_none()
             && inp.kernel_safety.map_or(true, |v| v.0 >= inp.cap.0)
             && g.fresh && g.seen_fresh && !g.stale && g.has_ibus_sample
-            && g.dt_ms <= 1500 && g.di_ibus > 0 && (0..=55).contains(&g.dv_mv)
+            && g.dt_ms <= 1500 && (0..=55).contains(&g.dv_mv)
+            && (g.di_ibus > 0 || (g.di_ibus == 0 && inp.ibat_ibus.0 >= inp.target.0 - tolerance / 2))
             && (inp.target.0 - tolerance..=inp.target.0).contains(&inp.ibat_ibus.0)
     }
 

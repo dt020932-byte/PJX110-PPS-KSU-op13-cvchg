@@ -1505,6 +1505,19 @@ fn pps_early_raise_needs_fresh_feedback_and_unrestricted_current() {
         pid.step(&input).target_current.0
     };
     assert_eq!(step(ready), 3500);
+    // A changed voltage confirms a new sample even when measured current is flat.
+    let mut flat = GaugeTracker::default();
+    flat.update_sample(CellMv(3960), CellMa(2400), CellSeries::S2, true, 1000);
+    flat.update_sample(CellMv(3965), CellMa(2400), CellSeries::S2, true, 2000);
+    assert_eq!(flat.di_ibus, 0);
+    assert_eq!(step(RegInput { gauge: &flat, ..ready }), 3500);
+    let mut flat_below = flat.clone();
+    flat_below.update_sample(CellMv(3970), CellMa(2350), CellSeries::S2, true, 3000);
+    flat_below.update_sample(CellMv(3975), CellMa(2350), CellSeries::S2, true, 4000);
+    assert_eq!(step(RegInput { gauge: &flat_below, ibat_ibus: BusMa(2350), ..ready }), 2500);
+    let mut falling = flat.clone();
+    falling.update_sample(CellMv(3970), CellMa(2390), CellSeries::S2, true, 3000);
+    assert_eq!(step(RegInput { gauge: &falling, ibat_ibus: BusMa(2390), ..ready }), 2500);
     let stale = GaugeTracker { fresh: false, ..gauge.clone() };
     for blocked in [
         RegInput { dt_ms: 999, ..ready },
