@@ -1686,6 +1686,10 @@ html.modal-open, body.modal-open { overflow: hidden; }
 #ppsTime { color:var(--flow); font-weight:600; }
 #liveLimit { margin-top:12px; padding-top:12px; border-top:1px solid var(--coui-divider); }
 .vfPreset { padding:20px; }
+.vfPresetHead { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+#vfState { border-radius:999px; padding:4px 10px; background:var(--coui-card-2); color:var(--coui-text-sec); font-size:13px; font-weight:650; }
+#vfState[data-mode=on] { color:var(--flow); }
+#vfState[data-mode=custom] { color:var(--coui-text); }
 .vfPreset p { color:var(--coui-text-sec); font-size:14px; line-height:1.6; margin:8px 0 14px; }
 #vfApply { background:var(--flow); color:var(--coui-card); width:100%; min-height:46px; border:0; border-radius:14px; font-size:16px; font-weight:650; }
 #vfApply:disabled { background:var(--coui-card-2); color:var(--coui-text-sec); }

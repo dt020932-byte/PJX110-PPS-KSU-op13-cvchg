@@ -227,6 +227,7 @@
   var state = {
     tab: "overview",
     status: null,
+    presetStatusValid: false,
     formBaseline: null,
     dirty: false,
     hvUnlocked: false,
@@ -1575,7 +1576,6 @@
   function renderStatus(d) {
     d.CFG_UFCS_ENABLE = d.CFG_UFCS_ENABLE === "0" ? "0" : "1";
     d.CFG_VOOC_ENABLE = d.CFG_VOOC_ENABLE === "0" ? "0" : "1";
-    d.CFG_PPS_ENABLE  = d.CFG_PPS_ENABLE  === "0" ? "0" : "1";
     d.CFG_SVOOC_CV_ENABLE    = d.CFG_SVOOC_CV_ENABLE    === "0" ? "0" : "1";
     d.CFG_TIMER_RESET_ENABLE = d.CFG_TIMER_RESET_ENABLE === "0" ? "0" : "1";
     d.CFG_FULL_HOOK_ENABLE   = d.CFG_FULL_HOOK_ENABLE   === "0" ? "0" : "1";
@@ -1585,6 +1585,7 @@
     if (d.CFG_CELL_SERIES !== "1" && d.CFG_CELL_SERIES !== "2") d.CFG_CELL_SERIES = "0";
 
     state.status = d;
+    state.presetStatusValid = true;
     updatePresetHint();
     syncPolicyConstraints(d);
     var ctx = {
@@ -1634,20 +1635,34 @@
 
   var performanceOnPairs = ['PPS_ENABLE=1', 'PPS_FAST_RAMP=1', 'PPS_CAP_MAX=5000', 'PPS_HOLD_W=55', 'PPS_SOC_CV_ONLY=90'];
   var performanceOffPairs = ['PPS_FAST_RAMP=0', 'PPS_HOLD_W=0', 'PPS_SOC_CV_ONLY=0'];
-  function presetEnabled(d) {
-    return !!d && performanceOnPairs.every(function (pair) {
+  function presetState(d) {
+    if (!d || !/^[01]$/.test(d.CFG_PPS_ENABLE) || !/^[01]$/.test(d.CFG_PPS_FAST_RAMP) ||
+        !/^[0-9]+$/.test(d.CFG_PPS_CAP_MAX) || +d.CFG_PPS_CAP_MAX < 500 || +d.CFG_PPS_CAP_MAX > 5000 ||
+        !/^(0|[34][0-9]|5[0-5])$/.test(d.CFG_PPS_HOLD_W) ||
+        !/^([0-9]|[1-8][0-9]|90)$/.test(d.CFG_PPS_SOC_CV_ONLY)) return 'unknown';
+    function matches(pair) {
       var parts = pair.split('=');
       return d['CFG_' + parts[0]] === parts[1];
-    });
+    }
+    if (performanceOnPairs.every(matches)) return 'on';
+    if (performanceOffPairs.every(matches)) return 'off';
+    return 'custom';
   }
   function updatePresetHint() {
-    var d = state.status, enabled = presetEnabled(d);
-    var hint = !d ? '等待读取配置' : state.dirty ? '请先应用或撤销其他修改' :
-      d.WIRED_ONLINE !== '0' ? '请拔线后再切换' : enabled ? '当前已启用。点击可关闭快速爬升、稳功率与高电量门限。' : '当前关闭。仅在拔线后应用，可能增加发热。';
+    var d = state.status, mode = presetState(state.presetStatusValid ? d : null);
+    var wired = d && d.WIRED_ONLINE;
+    var labels = { on: '已开启', off: '已关闭', custom: '自定义', unknown: '未确认' };
+    var badge = $('vfState');
+    badge.textContent = labels[mode];
+    badge.dataset.mode = mode;
+    var hint = mode === 'unknown' ? '等待有效配置，暂不可切换' :
+      wired !== '0' ? (wired === '1' ? '请拔线后再切换' : '插线状态未确认，暂不可切换') :
+      state.dirty ? '请先应用或撤销其他修改' :
+      mode === 'on' ? '关闭后保留 PPS 协议开关和电流上限。' :
+      mode === 'custom' ? '应用后将用性能档覆盖这组自定义参数。' : '启用后可能增加发热。';
     var button = $('vfApply');
-    button.disabled = !!(!d || state.dirty || d.WIRED_ONLINE !== '0');
-    button.textContent = enabled ? '关闭 PPS 性能档' : '启用 PPS 性能档';
-    button.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    button.disabled = mode === 'unknown' || state.dirty || wired !== '0';
+    button.textContent = { on: '关闭 PPS 性能档', off: '启用 PPS 性能档', custom: '应用 PPS 性能档', unknown: '暂不可切换' }[mode];
     setText('vfHint', hint);
   }
 
@@ -1853,6 +1868,8 @@
       if (isCmdOk(res, kv)) {
         renderStatus(kv);
       } else {
+        state.presetStatusValid = false;
+        updatePresetHint();
         if ($("heroCircle")) $("heroCircle").className = hasKsu() ? "status-circle err" : "status-circle warn";
         if ($("phaseText")) $("phaseText").textContent = hasKsu() ? "读取失败" : "预览模式";
         renderNotices({});
@@ -3137,18 +3154,27 @@
 
     $('vfApply').addEventListener('click', function () {
       if (pendingMutationCount || this.disabled) return;
+      var shownMode = presetState(state.presetStatusValid ? state.status : null);
       enqueueMutation(async function () {
         var check = await execAsync(sh('status'));
         var current = parseKV(check.out);
-        if (!isCmdOk(check, current) || current.WIRED_ONLINE !== '0' || state.dirty) {
-          toast('请确认已拔线且没有待保存修改');
+        if (!isCmdOk(check, current)) {
+          state.presetStatusValid = false;
+          updatePresetHint();
+          toast('读取配置失败');
           return;
         }
-        var pairs = presetEnabled(current) ? performanceOffPairs : performanceOnPairs;
-        if (await applyConfPairs(pairs, {deferStatus:true, keepDirty:true})) {
-          if (!state.dirty) fillTuningForm(state.status);
-          await loadStatus(true);
+        var mode = presetState(current);
+        if (mode === 'unknown' || mode !== shownMode || current.WIRED_ONLINE !== '0' || state.dirty) {
+          renderStatus(current);
+          toast('配置或插线状态已变化，请确认后再试');
+          return;
         }
+        var pairs = mode === 'on' ? performanceOffPairs : performanceOnPairs;
+        if (await applyConfPairs(pairs, {deferStatus:true, keepDirty:true}) && !state.dirty) {
+          fillTuningForm(state.status);
+        }
+        await loadStatus(true);
       });
     });
 

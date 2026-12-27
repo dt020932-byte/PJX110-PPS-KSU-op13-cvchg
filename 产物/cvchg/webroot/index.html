@@ -271,10 +271,10 @@
         <div class="notices" id="tuningNotices" aria-live="polite"></div>
 
         <section class="coui-card vfPreset">
-          <strong>PPS 性能档</strong>
+          <div class="vfPresetHead"><strong>PPS 性能档</strong><span id="vfState" role="status" data-mode="unknown">未确认</span></div>
           <p>可切换一组 PPS 参数：快速爬升、5000 mA 上限、55 W 稳功率与 90% 恒压门限。新装默认关闭。功率读数来自电池包侧，不代表充电器输入功率。</p>
-          <button type="button" id="vfApply">启用 PPS 性能档</button>
-          <p id="vfHint" role="status">请先拔线</p>
+          <button type="button" id="vfApply" aria-describedby="vfHint" disabled>暂不可切换</button>
+          <p id="vfHint" role="status">等待有效配置，暂不可切换</p>
         </section>
         <div class="section-label">快充协议</div>
         <section class="coui-card list-card">
