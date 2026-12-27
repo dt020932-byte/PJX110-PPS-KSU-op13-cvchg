@@ -1,7 +1,7 @@
 id=voltflow_pjx110
 name=VoltFlow
-version=v1.0.0-alpha.9
-versionCode=159
-author=枫落1911 (aapplle) / qimaoaa (qimaoww)
-description=OnePlus Ace 3 Pro Alpan.9 test release. Installs reset settings and leave the PPS performance preset off. Protocol priority PPS > UFCS > SVOOC.
+version=v1.0.0-alpha.10
+versionCode=160
+author=dt020932-byte
+description=OnePlus Ace 3 Pro Alpan.10 test release with a fix for in-place upgrades. Installs reset settings and leave the PPS performance preset off. Protocol priority PPS > UFCS > SVOOC.
 updateJson=

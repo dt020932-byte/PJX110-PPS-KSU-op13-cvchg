@@ -6,12 +6,14 @@
 
 [Download Alpan.9](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v1.0.0-alpha.9) · [Alpan.9 changes](CHANGELOG.md#alpan9--159) · [Version history](CHANGELOG.md) · [Installation and recovery](产物/cvchg/PJX110.md) · [Build from source](BUILD-PJX110.md) · [Licenses](#upstream-and-licenses)
 
+The source includes the [Alpan.10 fixes](CHANGELOG.md#alpan10--160). Upgrades now support an active PPS runtime from the installed version, and the author shown in KernelSU has been updated. The download link above is for the published Alpan.9 build.
+
 VoltFlow combines the PPS runtime from PJX110-PPS-KSU with constant-voltage charging, thermal management, and monitoring from op13-cvchg in one KernelSU module. At startup, it checks the charging driver and required kernel files. When USB is disconnected, it enables the 55 W PPS profile in memory, verifies the result, and then starts cvchg. No separate PPS module is required. The factory DTBO is retained.
 
 > [!WARNING]
 > This is an independently maintained community project and is not certified by OnePlus. The integrated release has not been verified on a PJX110 device. Kernel changes, case-temperature injection, and temperature-zone adjustments can cause abnormal heat, reboots, or hardware damage. Back up your configuration and make sure KernelSU safe mode is available. Supervise every test. If anything behaves abnormally, disconnect the charger, disable the module, and reboot fully.
 
-The current release is versionCode 159. Compared with Alpan.8, fresh installs and upgrades leave the PPS performance preset off. With USB disconnected, the tuning page can enable or disable it. Protocol handshake priority is PPS, then UFCS, then SVOOC. Upgrades regenerate and validate device-calibrated defaults. Saved settings are discarded. The preset does not change other protocols, temperature settings, or voltage settings.
+Since Alpan.9, fresh installs and upgrades leave the PPS performance preset off. With USB disconnected, the tuning page can enable or disable it. Protocol handshake priority is PPS, then UFCS, then SVOOC. Upgrades regenerate and validate device-calibrated defaults. Saved settings are discarded. The preset does not change other protocols, temperature settings, or voltage settings.
 
 Alpan.7 added PPS bus voltage, kernel current-limit and same-value vote readings to the home screen, along with accumulated battery-side time at or above 42 W and 45 W. The kernel limit is not a measured current. Alpan.7 also added a separate PPS constant-voltage battery threshold. With steady-power control enabled, the controller filters a single bus-voltage dip and tightens the request immediately when voltage recovers or the current ceiling drops.
 
