@@ -137,10 +137,24 @@ pub fn cap_for_proto_req(req: ProtoCapReq) -> Option<ProtoCap> {
         req.pps_cap_max,
         req.svooc_cap_max,
     );
-    if req.adp_mw <= 0 || req.cpa_mw <= 0 {
-        return None;
-    }
-    let power_mw = req.adp_mw.min(req.cpa_mw);
+    // PPS can briefly expose adapter_power=0 while CPA still reports the negotiated
+    // adapter capability. Keep using the live CPA reading during that transient.
+    // Other protocols still require both independent readings to be valid.
+    let power_mw = if req.chgtype == 8 {
+        if req.cpa_mw <= 0 {
+            return None;
+        }
+        if req.adp_mw > 0 {
+            req.adp_mw.min(req.cpa_mw)
+        } else {
+            req.cpa_mw
+        }
+    } else {
+        if req.adp_mw <= 0 || req.cpa_mw <= 0 {
+            return None;
+        }
+        req.adp_mw.min(req.cpa_mw)
+    };
     let mut cap = cap_from_power(power_mw);
     if cap > max_cap_ma {
         cap = max_cap_ma;

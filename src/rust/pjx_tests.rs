@@ -51,7 +51,7 @@ fn pjx_boot_requires_verified_readback() {
         ("active_profile", "55"),
         ("active_boost", "0"),
         ("boost", "0"),
-        ("pps_first", "0"),
+        ("pps_first", "1"),
         ("vc_max_curr_after", "5000"),
     ] {
         fs::write(params.join(key), val).unwrap();

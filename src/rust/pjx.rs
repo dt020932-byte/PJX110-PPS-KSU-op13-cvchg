@@ -9,7 +9,7 @@ use std::process::Command;
 
 pub const PPS_MAX_MA: i64 = 5000;
 
-const KO_SHA: &str = "dccd5cd1b56189487df16b97085245de7e693c92d3b1e14e53e8660a2cdb4126";
+const KO_SHA: &str = "0748358f2becd16230138cc12cf8a9591ee7359d55eb2d2d473dd4a4669aa775";
 const TABLE_SHA: &str = "7b04bf659ffe910a3d0ce5861fef40c3a17e162902d84f53614acfa4c33823de";
 const KEYS: [&str; 12] = [
     "cpa_curr_off",
@@ -189,7 +189,7 @@ impl<'a> Runtime<'a> {
             ("active_profile", "55"),
             ("boost", "0"),
             ("active_boost", "0"),
-            ("pps_first", "0"),
+            ("pps_first", "1"),
             ("vc_max_curr_after", "5000"),
         ] {
             let got = read_trimmed(&dir.join(k)).unwrap_or_default();
@@ -258,7 +258,7 @@ impl<'a> Runtime<'a> {
         output(
             Command::new(find_cmd("insmod"))
                 .arg(self.ko())
-                .args(["activate=1", "profile=55", "pps_first=0", "boost=0"])
+                .args(["activate=1", "profile=55", "pps_first=1", "boost=0"])
                 .args(args),
         )?;
         std::thread::sleep(std::time::Duration::from_secs(2));

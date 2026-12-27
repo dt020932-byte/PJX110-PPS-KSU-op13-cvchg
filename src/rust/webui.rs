@@ -439,7 +439,7 @@ pub fn cmd_status(env: &SysEnv) -> String {
             .cell_series
             .pack_mw(CellMv(vbat_mv), CellMa(ibat_abs))
     } else {
-        0
+        -1
     };
 
     let read_vot = |node: &str, field: &str| -> String {
@@ -1556,8 +1556,9 @@ fn prune_csv_cache_entry(env: &SysEnv, bn: &str) {
     let filtered: String = content
         .lines()
         .filter(|l| l.split('|').next().unwrap_or("") != bn)
-        .map(|l| format!("{}\n", l))
-        .collect();
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
     if filtered.is_empty() {
         let _ = fs::remove_file(&cache_path);
     } else {

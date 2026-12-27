@@ -1,5 +1,10 @@
 # 发布记录
 
+## Alpan.9 · 159
+
+相较 Alpan.8，本版新装和覆盖升级均默认关闭 PPS 性能档，并将一键档改为可开关。首页功率图表完善平坦数据处理，功率明确标注为电池包侧净功率。内核协议顺序调整为 PPS > UFCS > SVOOC。修复 PPS 下 adapter_power 短暂为 0、CPA 仍有有效功率时误释放控制的问题；CPA 读数无效时仍退出控制。覆盖升级重新生成设备配置，保留历史日志。配置生成或安全校验失败时会中止安装。尚待 PJX110 实机验证。
+
+
 ## Alpan.8 · 158
 
 相较 Alpan.7，新增 PPS 性能档，可在新装或重置后于自动标定成功时启用，也可拔线后从调参页一键应用。首页新增 PPS 诊断总览与退出诊断信息。电流上限没有提高。尚未完成实机验证。
@@ -10,6 +15,7 @@
 
 | Build | Date | Version / versionCode | Changes vs previous release | Package SHA-256 |
 | --- | --- | --- | --- | --- |
+| Alpan.9（待发布） | 2026-12-27 | v1.0.0-alpha.9 / 159 | 覆盖升级重置配置，性能档默认关闭且可切换。优化首页功率图表，调整协议优先级，修复 PPS 功率读数短暂归零时误退出 | `50df8fdddd08` |
 | [Alpan.8](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v1.0.0-alpha.8) | 2026-12-26 | v1.0.0-alpha.8 / 158 | 新增 PPS 性能档、首页诊断总览和退出诊断；支持新装标定后自动启用及拔线后一键应用 | 727bfce3802a |
 | [Alpan.7](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v1.0.0-alpha.7) | 2026-12-26 | v1.0.0-alpha.7 / 157 | 相较 Alpan.6，新增内核限流与同值投票读数，并显示电池功率达到 42 W、45 W 的累计时间；没有提高电流上限 | `85ecd82a3b54` |
 | [Alpan.6](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v1.0.0-alpha.6) | 2026-12-26 | v1.0.0-alpha.6 / 156 | 相较 Alpan.5，增加独立 PPS 恒压电量门限、总线电压抗抖和实时电池功率监测 | `3a1fbe1fb4ac` |
@@ -19,7 +25,7 @@
 | [Alpan.2](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v1.0.0-alpha.2) | 2026-12-25 | v1.0.0-alpha.2 / 152 | 相较 Alpan.1，新增可选 PPS 快速爬升和控制事件日志 | `479fbe07fdf7` |
 | [Alpan.1](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v1.0.0-alpha.1) | 2026-12-25 | v1.0.0-alpha.1 / 151 | 首个整合测试版，加入 PPS 动态加载、启动回读和失败保护 | `1bbc9ecd9df3` |
 
-每个版本均有独立预发布页。点击版本号下载对应的安装包、配套源码和 SHA-256 校验清单。
+每个已发布测试版均有独立预发布页。点击版本号下载对应的安装包、配套源码和 SHA-256 校验清单。
 
 ## Beta · Public Beta
 

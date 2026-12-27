@@ -1377,6 +1377,10 @@ fn test_device_topology_fv_calibration_and_platform_gate() {
     assert_eq!(d_1s.fv_default, CellMv(4480));
     assert_eq!(d_1s.pps_no_ladder_clamp, CellMv(4460));
 
+    let fresh = Config::default_for(&d_1s);
+    assert_eq!(fresh.pps_fast_ramp, 0);
+    assert_eq!(fresh.pps_hold_w, 0);
+    assert_eq!(fresh.pps_soc_cv_only, 0);
     let conf_1s = render_default_conf_for_policy(&d_1s);
     assert!(conf_1s.contains("SETPOINT=4480\n"));
     assert!(conf_1s.contains("FAILSAFE=4500\n"));
@@ -2963,7 +2967,11 @@ fn test_phase3_two_stage_arbiter_priority_and_op13_differential_replay() {
         let sup = !st.ir_drop_hold && vbat < eff.warn && vbat + g.dv_mv.max(0) < eff.warn;
         let ed = if sup && deriv < 0 { 0 } else { deriv };
         let p = cfg.kp * err + cfg.ki * st.integral + cfg.kd * ed;
-        let mut adj = if p > 0 { 1 } else if p < 0 { -1 } else { 0 };
+        let mut adj = match p.cmp(&0) {
+            std::cmp::Ordering::Greater => 1,
+            std::cmp::Ordering::Less => -1,
+            std::cmp::Ordering::Equal => 0,
+        };
         if vbat > eff.setpoint && adj > 0 {
             adj = 0;
         }
@@ -6571,6 +6579,31 @@ fn test_ufcs_adapter_imax_and_oem_ocp_voters_respected() {
     })
     .unwrap();
     assert_eq!(pps_untouched.cap_ma, 5000);
+    // Device report: adapter_power briefly returned 0 while CPA retained 55W.
+    let pps_adapter_power_transient_zero = cap_for_proto_req(ProtoCapReq {
+        chgtype: 8,
+        adp_mw: 0,
+        cpa_mw: 55_000,
+        ufcs_cap_max: 9100,
+        pps_cap_max: 5000,
+        svooc_cap_max: 9100,
+        adapter_imax: 0,
+        ufcs_base_max: 0,
+    })
+    .unwrap();
+    assert_eq!(pps_adapter_power_transient_zero.power_mw, 55_000);
+    assert_eq!(pps_adapter_power_transient_zero.cap_ma, 5000);
+    // A missing CPA reading remains a hard release condition for PPS.
+    assert!(cap_for_proto_req(ProtoCapReq {
+        chgtype: 8,
+        adp_mw: 55_000,
+        cpa_mw: 0,
+        ufcs_cap_max: 9100,
+        pps_cap_max: 5000,
+        svooc_cap_max: 9100,
+        adapter_imax: 0,
+        ufcs_base_max: 0,
+    }).is_none());
     let svooc_untouched = cap_for_proto_req(ProtoCapReq {
         chgtype: 14,
         adp_mw: 100_000,

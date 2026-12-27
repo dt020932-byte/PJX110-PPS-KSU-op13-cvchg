@@ -427,7 +427,7 @@ if [ "$DO_PACK" = "1" ]; then
     [ -d "$MODPKG" ] || { echo "找不到模块目录: $MODPKG" >&2; exit 2; }
     command -v zip >/dev/null || { echo "找不到 zip" >&2; exit 2; }
     (cd "$MODPKG" && sha256sum -c <<'EOF'
-dccd5cd1b56189487df16b97085245de7e693c92d3b1e14e53e8660a2cdb4126  pps/pjx110_pps_runtime.ko
+0748358f2becd16230138cc12cf8a9591ee7359d55eb2d2d473dd4a4669aa775  pps/pjx110_pps_runtime.ko
 7b04bf659ffe910a3d0ce5861fef40c3a17e162902d84f53614acfa4c33823de  pps/zeroflash_profiles.tsv
 EOF
     )

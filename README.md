@@ -1,17 +1,17 @@
-# VoltFlow · PJX110 PPS 55 W and Constant-Voltage Charging Control
+# VoltFlow · PJX110 PPS 55 W 与恒压充电控制
 
-**OnePlus Ace 3 Pro** · KernelSU · ARM64 · **Alpan.8 test release** · `v1.0.0-alpha.8`
+**一加 Ace 3 Pro** · KernelSU · ARM64 · **Alpan.9 待发布测试版** · `v1.0.0-alpha.9`
 
-[简体中文](README.md) | [English](README_EN.md)
+**当前语言：简体中文** | [English](README_EN.md)
 
-[Download release](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/download/v1.0.0-alpha.8/VoltFlow-PJX110-v1.0.0-alpha.8.zip) · [Release notes](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v1.0.0-alpha.8) · [Version history](CHANGELOG.md) · [Installation and recovery](产物/cvchg/PJX110.md) · [Build from source](BUILD-PJX110.md) · [Licenses](#上游与许可)
+[下载已发布版本](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases) · [Alpan.9 更新说明](CHANGELOG.md#alpan9--159) · [历史版本](CHANGELOG.md) · [安装与恢复](产物/cvchg/PJX110.md) · [源码构建](BUILD-PJX110.md) · [开源许可](#上游与许可)
 
 本项目面向一加 Ace 3 Pro（PJX110），将 PJX110-PPS-KSU 的 PPS 运行时与 op13-cvchg 的恒压、温控和监测功能集成到一个 KernelSU 模块。启动时先验证充电驱动及内核文件，待 USB 断开后在内存中启用 PPS 55 W 档位，回读成功后启动 cvchg。无需另装 PPS 模块，保留原厂 DTBO。
 
 > [!WARNING]
 > 本项目由社区独立维护，未经一加官方认证。当前整合版尚未在 PJX110 实机验证。内核修改、壳温注入和温区调整可能导致异常发热、重启或硬件损坏。请先备份配置并确认可进入 KernelSU 安全模式。首次测试须全程看护，出现异常立即拔线、禁用模块并完整重启。
 
-当前测试版 versionCode=158。新装或重置时自动标定成功后启用 PPS 性能档。同 ID 升级保留已有配置。拔线后可在调参页一键应用性能档，不修改其他协议、温度和电压设置。
+当前测试版 versionCode=159。相较 Alpan.8，全新安装和覆盖升级均默认关闭 PPS 性能档，拔线后可手动切换。协议握手优先顺序为 PPS、UFCS、SVOOC。覆盖升级会重新生成并校验设备配置，原有调参不会沿用。性能档只改动 PPS 相关设置。
 
 **Alpan.7** 在首页显示 PPS 总线电压、内核限流、同值投票及电池端达到 42 W 和 45 W 的累计时长。内核限流值不能用作实测电流。模块支持单独设置 PPS 恒压电量门限。开启稳功率后，控制器会过滤单次总线电压下探，电压回升或电流上限降低时立即收紧请求。
 
@@ -32,13 +32,13 @@
 
 | 配套文件 | 用途 |
 | --- | --- |
-| `VoltFlow-PJX110-v1.0.0-alpha.8.zip` | **在 KernelSU 中安装这个 ZIP** |
-| `PJX110-SHA256SUMS.txt` | 校验当前安装包与配套源码包 |
-| `VoltFlow-PJX110-v1.0.0-alpha.8-source.zip` | 配套源码、许可证和两个上游 `.ko` 文件，供复建使用 |
+| `VoltFlow-PJX110-v1.0.0-alpha.9.zip` | **在 KernelSU 中安装这个 ZIP** |
+| `Alpha.9-SHA256SUMS.txt` | 校验当前安装包与配套源码包 |
+| `VoltFlow-PJX110-v1.0.0-alpha.9-source.zip` | 配套源码、许可证和两个 `.ko` 文件，供复建使用 |
 
 1. 备份原 `cvchg.conf`。若用过 PPS 刷分区模式，先按 [PPS 上游说明](https://github.com/qimaoww/PJX110-PPS-KSU) 恢复当前固件的原厂 DTBO。
 2. 卸载独立的 `PJX110_PPS_KSU`，禁用其他充电、温控或协议修改模块，拔掉 USB 线并重启。
-3. 用 KernelSU 安装上表中的模块 ZIP。请先备份并卸载旧 cvchg，拔线重启后再安装。预检失败时请先排查原因，勿绕过检查。
+3. 用 KernelSU 安装上表中的模块 ZIP。已安装 VoltFlow 的用户可直接覆盖。安装器会按当前版本重新生成配置、保留历史日志。预检、配置生成或安全校验失败时会中止安装。
 4. 再次拔线重启。若带线启动，服务会等待拔线。先核对下方日志，确认启动顺序后再连接充电器。
 
 ## 如何确认生效
@@ -52,20 +52,20 @@ service start ...
 
 `PPS55 ready` 表示内核已启用该档位。插线后，WebUI 显示 **PPS（类型 8）** 才表示充电器与手机已协商到 PPS。支持多协议的充电器仍可能优先走 UFCS 或 SuperVOOC。
 
-本版关闭 Boost，`PPS_CAP_MAX` 默认 5000 mA，可设范围为 500–5000 mA。升级后若保留了旧配置，请检查 `PPS_ENABLE=1` 和电流上限。**55W 是档位上限**，实际功率随电量、温度、适配器与线材变化。
+本版关闭 Boost，`PPS_CAP_MAX` 默认 5000 mA，可设范围为 500–5000 mA。**55W 是档位上限**，实际功率随电量、温度、适配器与线材变化。
 
 ## 参数与功率读数
 
-拔线后在 WebUI 的「调参」中修改，保存并重新插线。升级会保留部分旧配置，请核对实际生效值。
+拔线后在 WebUI 的「调参」中修改，保存并重新插线。覆盖升级后如需自定义参数，请按当前版本的选项重新调整。
 
 | 配置项 | 默认值 | 作用 |
 | --- | --- | --- |
 | `PPS_ENABLE` | 1 | 启用 PPS 控制，协议选择还受设备与充电器影响 |
 | `PPS_CAP_MAX` | 5000 mA | PPS 总线电流上限，范围 500–5000 mA |
-| PPS_HOLD_W | 55 | 总线请求上限，0 关闭 |
-| PPS_FAST_RAMP | 1 | 反馈满足条件时缩短升流等待 |
+| `PPS_HOLD_W` | 0 | 总线请求上限，默认关闭；可设置 30–55 W |
+| `PPS_FAST_RAMP` | 0 | 关闭快速爬升；反馈满足条件时可缩短升流等待 |
 | `SOC_CV_ONLY` | 85% | 通用恒压电量门限 |
-| PPS_SOC_CV_ONLY | 90 | PPS 独立恒压门限，0 跟随通用值 |
+| `PPS_SOC_CV_ONLY` | 0 | 跟随通用恒压门限；1–90 设置 PPS 独立门限 |
 
 WebUI 首页显示电池包功率。以 9 V、5 A 为例，总线输入为 45 W，系统耗电与转换损耗会使电池端读数更低。要核实输入功率，请使用支持相应 PPS 档位的 USB 功率计。稳功率设置不会主动提高协商电压。
 
@@ -73,7 +73,7 @@ WebUI 首页显示电池包功率。以 9 V、5 A 为例，总线输入为 45 W�
 
 拔线后进入 WebUI → 调参 → PPS 封顶下方的「PPS 稳功率」。填 `40` 尝试让总线请求接近 40 W，填 `55` 尽量用足现有电流额度，填 `0` 关闭。保存后插线。稳功率和快速爬升可独立配置。电压、协议和温控仍会限制实际功率，恒压后段继续降流。详见[使用说明](产物/cvchg/PJX110.md)。
 
-PPS 短暂降档后可加快恢复，截止电量取 PPS 生效门限与 90% 中较低者。全新标定默认 90%。单独设置 PPS 门限不会改变 UFCS 或 SuperVOOC 的门限。单芯电压、温度、采样和内核保护条件保持不变。
+PPS 短暂降档后可加快恢复，截止电量取 PPS 生效门限与 90% 中较低者。默认跟随通用门限。单独设置 PPS 门限不会改变 UFCS 或 SuperVOOC 的门限。单芯电压、温度、采样和内核保护条件保持不变。
 
 采用 PJZ110 双串替代模型，从 83.5% 起充，约 86% 时从 55 W 降至 33 W，2 秒后恢复。稳功率设为 55 W，对比 PPS 门限 85% 和 90%。8 mΩ 场景下，恢复后至显示 90% 前电池端 ≥42 W 的时间从 0 秒增至 70 秒，200 秒内单芯峰值从 4399 升至 4451 mV。12、22、30 mΩ 场景未触发快速恢复，90% 门限下 ≥42 W 分别持续 16、18、19.2 秒。四组均未达到电池端 45 W。
 
@@ -89,7 +89,7 @@ PPS 短暂降档后可加快恢复，截止电量取 PPS 生效门限与 90% 中
 
 ## PPS 快速爬升（测试）
 
-全新标定默认开启。拔线后进入 WebUI → 调参 → 快充协议，打开「PPS 快速爬升（测试）」并保存。重新插线，确认协议为 PPS。电量 10%–59%、电池温度 ≥22°C 且 <38°C 时，如果电压、温控和电流反馈满足条件，升流等待可由约 2 秒缩到约 1 秒。日志中的 `PPS_FAST_RAMP soc=` 表示一次提前升流请求。关闭开关并保存即可恢复普通节奏。原有 cvchg 温区调整与壳温注入机制仍存在，温控与原厂有差异。
+全新标定默认关闭。拔线后进入 WebUI → 调参 → 快充协议，打开「PPS 快速爬升（测试）」并保存。重新插线，确认协议为 PPS。电量 10%–59%、电池温度 ≥22°C 且 <38°C 时，如果电压、温控和电流反馈满足条件，升流等待可由约 2 秒缩到约 1 秒。日志中的 `PPS_FAST_RAMP soc=` 表示一次提前升流请求。关闭开关并保存即可恢复普通节奏。原有 cvchg 温区调整与壳温注入机制仍存在，温控与原厂有差异。
 
 在双串电池替代模型中，从接管到估算电流达到 4 A，响应最快的一组用时从 5 秒降到 3 秒，另外两组分别保持 5 秒和 6 秒。该模拟只用于比较控制策略，不能预测 PJX110 的总充电时间。
 
