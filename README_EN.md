@@ -2,11 +2,9 @@
 
 [简体中文](README.md) | [English](README_EN.md)
 
-**OnePlus Ace 3 Pro** · KernelSU · ARM64 · **Alpan.9 test release** · `v1.0.0-alpha.9`
+**OnePlus Ace 3 Pro** · KernelSU · ARM64 · **Alpan.10 test release** · `v1.0.0-alpha.10`
 
-[Download Alpan.9](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v1.0.0-alpha.9) · [Alpan.9 changes](CHANGELOG.md#alpan9--159) · [Version history](CHANGELOG.md) · [Installation and recovery](产物/cvchg/PJX110.md) · [Build from source](BUILD-PJX110.md) · [Licenses](#upstream-and-licenses)
-
-The source includes the [Alpan.10 fixes](CHANGELOG.md#alpan10--160). Upgrades now support an active PPS runtime from the installed version, and the author shown in KernelSU has been updated. The download link above is for the published Alpan.9 build.
+[Download Alpan.10](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v1.0.0-alpha.10) · [Alpan.10 changes](CHANGELOG.md#alpan10--160) · [Version history](CHANGELOG.md) · [Installation and recovery](产物/cvchg/PJX110.md) · [Build from source](BUILD-PJX110.md) · [Licenses](#upstream-and-licenses)
 
 VoltFlow combines the PPS runtime from PJX110-PPS-KSU with constant-voltage charging, thermal management, and monitoring from op13-cvchg in one KernelSU module. At startup, it checks the charging driver and required kernel files. When USB is disconnected, it enables the 55 W PPS profile in memory, verifies the result, and then starts cvchg. No separate PPS module is required. The factory DTBO is retained.
 
@@ -34,9 +32,9 @@ The compatibility table contains 21 entries for ColorOS 15, 16, and 17. The PPS 
 
 | File | Purpose |
 | --- | --- |
-| `VoltFlow-PJX110-v1.0.0-alpha.9.zip` | **Install this ZIP in KernelSU.** |
-| `Alpha.9-SHA256SUMS.txt` | Verify the module and matching source archive. |
-| `VoltFlow-PJX110-v1.0.0-alpha.9-source.zip` | Source, licenses, and two `.ko` files for rebuilding. |
+| `VoltFlow-PJX110-v1.0.0-alpha.10.zip` | **Install this ZIP in KernelSU.** |
+| `Alpha.10-SHA256SUMS.txt` | Verify the module and matching source archive. |
+| `VoltFlow-PJX110-v1.0.0-alpha.10-source.zip` | Source, licenses, and two `.ko` files for rebuilding. |
 
 1. Back up the existing `cvchg.conf`. If you previously used the PPS partition-flashing mode, restore the factory DTBO for the current firmware using the [PPS upstream instructions](https://github.com/qimaoww/PJX110-PPS-KSU).
 2. Uninstall `PJX110_PPS_KSU`, disable other charging, thermal, or protocol-modifying modules, disconnect USB, and reboot.
