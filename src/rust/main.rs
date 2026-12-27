@@ -53,7 +53,7 @@ fn main() -> ExitCode {
     let env = SysEnv::from_env();
 
     let rc = match sub {
-        "check-pps" => match pjx::Runtime::new(&env).preflight() {
+        "check-pps" => match pjx::Runtime::new(&env).install_preflight() {
             Ok(_) => {
                 println!("PJX110 PPS55: driver and payload verified");
                 0

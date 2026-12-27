@@ -79,3 +79,47 @@ fn pjx_boot_requires_verified_readback() {
     assert!(runtime.ready().is_err());
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn pjx_staged_install_checks_active_record_without_inheriting_it() {
+    let (root, mut env) = crate::tests::make_temp_env("pjx-staged");
+    let active = root.join("data/adb/modules/voltflow_pjx110");
+    env.mod_dir = root.join("data/adb/modules_update/voltflow_pjx110");
+    fs::create_dir_all(&env.mod_dir).unwrap();
+    fs::create_dir_all(&active).unwrap();
+    let runtime = Runtime {
+        env: &env,
+        root: &root,
+    };
+    let boot = root.join("proc/sys/kernel/random/boot_id");
+    fs::create_dir_all(boot.parent().unwrap()).unwrap();
+    fs::write(&boot, "boot-a").unwrap();
+    let params = runtime.params();
+    fs::create_dir_all(&params).unwrap();
+    for (key, value) in [
+        ("status", "2"),
+        ("profile", "55"),
+        ("active_profile", "55"),
+        ("active_boost", "0"),
+        ("boost", "0"),
+        ("pps_first", "1"),
+        ("vc_max_curr_after", "5000"),
+    ] {
+        fs::write(params.join(key), value).unwrap();
+    }
+    fs::write(
+        env.vot_dir.join("PPS_CURR/status"),
+        "PPS_CURR: MAX_VOTER: en=1, v=5000\n",
+    )
+    .unwrap();
+    let active_dir = runtime.install_active_dir();
+    assert_eq!(active_dir, active);
+    assert!(runtime.ready_in(&active_dir).is_err());
+    fs::write(active.join(".pps_boot"), "boot-a").unwrap();
+    assert!(runtime.ready_in(&active_dir).is_ok());
+    assert!(runtime.ready().is_err());
+    assert!(!runtime.stamp().exists());
+    fs::write(active.join(".pps_pending"), "boot-a").unwrap();
+    assert!(runtime.ready_in(&active_dir).is_err());
+    fs::remove_dir_all(root).unwrap();
+}

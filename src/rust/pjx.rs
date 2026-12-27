@@ -116,12 +116,34 @@ impl<'a> Runtime<'a> {
     }
 
     pub fn enabled(&self) -> bool {
+        self.enabled_in(&self.env.mod_dir)
+    }
+
+    fn enabled_in(&self, mod_dir: &Path) -> bool {
         !self.env.dry_run
-            && !self.env.mod_dir.join("disable").exists()
-            && !self.env.mod_dir.join("remove").exists()
+            && !mod_dir.join("disable").exists()
+            && !mod_dir.join("remove").exists()
     }
 
     pub fn preflight(&self) -> Result<Vec<String>, String> {
+        self.preflight_with_active_dir(&self.env.mod_dir)
+    }
+
+    pub fn install_preflight(&self) -> Result<Vec<String>, String> {
+        self.preflight_with_active_dir(&self.install_active_dir())
+    }
+
+    fn install_active_dir(&self) -> PathBuf {
+        // KernelSU stages the new payload separately from the running module.
+        // Only installer preflight may use the active module's boot record.
+        if self.env.mod_dir == self.root.join("data/adb/modules_update/voltflow_pjx110") {
+            self.root.join("data/adb/modules/voltflow_pjx110")
+        } else {
+            self.env.mod_dir.clone()
+        }
+    }
+
+    fn preflight_with_active_dir(&self, active_dir: &Path) -> Result<Vec<String>, String> {
         let device = [
             "ro.product.model",
             "ro.product.device",
@@ -152,7 +174,10 @@ impl<'a> Runtime<'a> {
             return Err("previous activation incomplete (.pps_pending); blocked".into());
         }
         if self.params().exists() {
-            self.ready()?;
+            if !self.enabled() {
+                return Err("no verified PPS activation for this boot".into());
+            }
+            self.ready_in(active_dir)?;
         } else {
             let soc = self.env.dt_root.join("soc");
             if !soc.is_dir()
@@ -209,9 +234,13 @@ impl<'a> Runtime<'a> {
     }
 
     pub fn ready(&self) -> Result<(), String> {
-        if !self.enabled()
-            || self.pending().exists()
-            || read_trimmed(&self.stamp()) != Some(self.boot_id()?)
+        self.ready_in(&self.env.mod_dir)
+    }
+
+    fn ready_in(&self, mod_dir: &Path) -> Result<(), String> {
+        if !self.enabled_in(mod_dir)
+            || mod_dir.join(".pps_pending").exists()
+            || read_trimmed(&mod_dir.join(".pps_boot")) != Some(self.boot_id()?)
         {
             return Err("no verified PPS activation for this boot".into());
         }

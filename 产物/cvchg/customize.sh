@@ -16,7 +16,7 @@ set_perm_recursive "$MODPATH/pps" 0 0 0755 0644
 [ -x "$MODPATH/bin/cvchg" ] || abort "! 缺少 cvchg 主程序"
 if ! _pps_msg=$(MODDIR="$MODPATH" "$MODPATH/bin/cvchg" check-pps 2>&1); then
     ui_print "! ${_pps_msg}"
-    abort "! PPS 预检未通过。请先恢复原厂 DTBO、卸载独立 PPS 模块并重启，核对内核和驱动版本。"
+    abort "! PPS 预检未通过，安装已中止。请按上方具体原因排查。"
 fi
 ui_print "- $_pps_msg"
 
