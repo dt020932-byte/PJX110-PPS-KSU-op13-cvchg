@@ -1,10 +1,10 @@
 # VoltFlow · PJX110 PPS 55 W 与恒压充电控制
 
-**一加 Ace 3 Pro** · KernelSU · ARM64 · **Alpan.9 待发布测试版** · `v1.0.0-alpha.9`
+**一加 Ace 3 Pro** · KernelSU · ARM64 · **Alpan.9 测试版** · `v1.0.0-alpha.9`
 
 **当前语言：简体中文** | [English](README_EN.md)
 
-[下载已发布版本](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases) · [Alpan.9 更新说明](CHANGELOG.md#alpan9--159) · [历史版本](CHANGELOG.md) · [安装与恢复](产物/cvchg/PJX110.md) · [源码构建](BUILD-PJX110.md) · [开源许可](#上游与许可)
+[下载 Alpan.9](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v1.0.0-alpha.9) · [Alpan.9 更新说明](CHANGELOG.md#alpan9--159) · [历史版本](CHANGELOG.md) · [安装与恢复](产物/cvchg/PJX110.md) · [源码构建](BUILD-PJX110.md) · [开源许可](#上游与许可)
 
 本项目面向一加 Ace 3 Pro（PJX110），将 PJX110-PPS-KSU 的 PPS 运行时与 op13-cvchg 的恒压、温控和监测功能集成到一个 KernelSU 模块。启动时先验证充电驱动及内核文件，待 USB 断开后在内存中启用 PPS 55 W 档位，回读成功后启动 cvchg。无需另装 PPS 模块，保留原厂 DTBO。
 

@@ -2,9 +2,9 @@
 
 [简体中文](README.md) | [English](README_EN.md)
 
-**OnePlus Ace 3 Pro** · KernelSU · ARM64 · **Alpan.9 test build (unreleased)** · `v1.0.0-alpha.9`
+**OnePlus Ace 3 Pro** · KernelSU · ARM64 · **Alpan.9 test release** · `v1.0.0-alpha.9`
 
-[Download published builds](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases) · [Alpan.9 changes](CHANGELOG.md#alpan9--159) · [Version history](CHANGELOG.md) · [Installation and recovery](产物/cvchg/PJX110.md) · [Build from source](BUILD-PJX110.md) · [Licenses](#upstream-and-licenses)
+[Download Alpan.9](https://github.com/dt020932-byte/PJX110-PPS-KSU-op13-cvchg/releases/tag/v1.0.0-alpha.9) · [Alpan.9 changes](CHANGELOG.md#alpan9--159) · [Version history](CHANGELOG.md) · [Installation and recovery](产物/cvchg/PJX110.md) · [Build from source](BUILD-PJX110.md) · [Licenses](#upstream-and-licenses)
 
 VoltFlow combines the PPS runtime from PJX110-PPS-KSU with constant-voltage charging, thermal management, and monitoring from op13-cvchg in one KernelSU module. At startup, it checks the charging driver and required kernel files. When USB is disconnected, it enables the 55 W PPS profile in memory, verifies the result, and then starts cvchg. No separate PPS module is required. The factory DTBO is retained.
 
