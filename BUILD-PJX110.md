@@ -1,10 +1,10 @@
 # PJX110 整合版源码 · 2026-12-27
 
-来源和各组件许可证见 [PJX110.md](产物/cvchg/PJX110.md)。本版编译 Rust 用户态，cvchg 内核助手使用上游二进制，PPS 运行时使用本版源码重新编译。源码压缩包附带这两个固定输入及对应源码，便于离线重新打包；不要将 `.ko` 提交进 cvchg 仓库。
+来源和各组件许可证见 [PJX110.md](产物/cvchg/PJX110.md)。本版编译 Rust 用户态，cvchg 内核助手使用上游二进制，PPS 运行时沿用 Alpan.10 从配套源码编译的二进制。源码压缩包附带这两个固定输入及对应源码，便于离线重新打包；不要将 `.ko` 提交进 cvchg 仓库。
 
 ## 复建安装包
 
-建议使用同一次发布中的 `VoltFlow-PJX110-v1.0.0-alpha.10-source.zip`，按 `Alpha.10-SHA256SUMS.txt` 校验。若从 Git 仓库或 GitHub 自动生成的源码包开始，请按下方路径补齐两个 `.ko`。上游工作流归档于 `docs/upstream-build.yml`，不自动执行。
+建议使用同一次发布中的 `VoltFlow-PJX110-v1.0.0-beta.1-source.zip`，按 `Beta.1-SHA256SUMS.txt` 校验。若从 Git 仓库或 GitHub 自动生成的源码包开始，请按下方路径补齐两个 `.ko`。上游工作流归档于 `docs/upstream-build.yml`，不自动执行。
 
 Linux，Bash、Rust 1.90.0、Clippy、binutils、Python 3 + pyelftools、mksh、Node.js、zip、sha256sum。在解压后的源码根目录运行：
 
@@ -12,13 +12,13 @@ Linux，Bash、Rust 1.90.0、Clippy、binutils、Python 3 + pyelftools、mksh、
 rustup target add aarch64-unknown-linux-musl
 rustup component add clippy
 ./src/build.sh --rust
-ZIP_NAME=VoltFlow-PJX110-v1.0.0-alpha.10.zip ./src/build.sh --pack-only
+ZIP_NAME=VoltFlow-PJX110-v1.0.0-beta.1.zip ./src/build.sh --pack-only
 ```
 
 输出在 `产物/`。不要直接将源码 ZIP 刷入手机。内核输入：
 
 - `产物/cvchg/bin/ko/6.1-android14-11-4k.ko`：上游 [v2.4.3](https://github.com/aapplle/op13-cvchg/releases/tag/v2.4.3) 的 `cvchg-universal-v2.4.3.zip` 内同路径 `bin/ko/`。文件 SHA-256 `54d6d16324d1f2c5c09da7f76392432f73b61a881e778a179c3268e12867d147`。源码 `src/cvchg.c`；另行编译所需 AOSP android14-6.1-lts、内核配置、工具链、符号表及步骤见 [上游工作流](docs/upstream-build.yml) 的 6.1-android14-11-4k 条目和 `abi/`。工作流是上游通用版参考，本整合版使用上面的本地打包命令。
-- `产物/cvchg/pps/pjx110_pps_runtime.ko` 由本版重编，启用 PPS 优先时按 PPS、UFCS、SVOOC 排序。`zeroflash_profiles.tsv` 保留上游适配表。`src/build.sh` 和 `src/rust/pjx.rs` 校验两份文件的 SHA-256。对应 C 源码、输入 DTB、生成脚本在 `third_party/PJX110-PPS-KSU/src/zeroflash/`。用支持 AArch64、KCFI 的 Clang 和 ld.lld，运行其中的 `python3 build.py` 可独立构建；工具链差异可能改变哈希，未验证的替换文件会被拒绝。
+- `产物/cvchg/pps/pjx110_pps_runtime.ko` 沿用 Alpan.10 构建，启用 PPS 优先时按 PPS、UFCS、SVOOC 排序。`zeroflash_profiles.tsv` 保留上游适配表。`src/build.sh` 和 `src/rust/pjx.rs` 校验两份文件的 SHA-256。对应 C 源码、输入 DTB、生成脚本在 `third_party/PJX110-PPS-KSU/src/zeroflash/`。用支持 AArch64、KCFI 的 Clang 和 ld.lld，运行其中的 `python3 build.py` 可独立构建；工具链差异可能改变哈希，未验证的替换文件会被拒绝。
 
 ## 修改记录
 
