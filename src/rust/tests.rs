@@ -6571,6 +6571,31 @@ fn test_ufcs_adapter_imax_and_oem_ocp_voters_respected() {
     })
     .unwrap();
     assert_eq!(pps_untouched.cap_ma, 5000);
+    // Device report: adapter_power briefly returned 0 while CPA retained 55W.
+    let pps_adapter_power_transient_zero = cap_for_proto_req(ProtoCapReq {
+        chgtype: 8,
+        adp_mw: 0,
+        cpa_mw: 55_000,
+        ufcs_cap_max: 9100,
+        pps_cap_max: 5000,
+        svooc_cap_max: 9100,
+        adapter_imax: 0,
+        ufcs_base_max: 0,
+    })
+    .unwrap();
+    assert_eq!(pps_adapter_power_transient_zero.power_mw, 55_000);
+    assert_eq!(pps_adapter_power_transient_zero.cap_ma, 5000);
+    // A missing CPA reading remains a hard release condition for PPS.
+    assert!(cap_for_proto_req(ProtoCapReq {
+        chgtype: 8,
+        adp_mw: 55_000,
+        cpa_mw: 0,
+        ufcs_cap_max: 9100,
+        pps_cap_max: 5000,
+        svooc_cap_max: 9100,
+        adapter_imax: 0,
+        ufcs_base_max: 0,
+    }).is_none());
     let svooc_untouched = cap_for_proto_req(ProtoCapReq {
         chgtype: 14,
         adp_mw: 100_000,
