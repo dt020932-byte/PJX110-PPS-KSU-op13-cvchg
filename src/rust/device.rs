@@ -1752,6 +1752,7 @@ pub(crate) fn test_fixture_policy(model: &str, kmi_key: &str) -> Option<DevicePo
         "PJZ110" | "CPH2653" | "CPH2655" | "PKJ110" | "PKU110" => {
             (SocVendor::Qcom, 2u8, 4560, 4480, 15, 9100, 5000, 100, 510)
         }
+        "PJX110" => (SocVendor::Qcom, 2, 4540, 4480, 20, 3000, 5000, 100, 530),
         "PKR110" => (SocVendor::Qcom, 2, 4560, 4480, 15, 9100, 3000, 100, 510),
         "PLK110" | "RMX5010" => (SocVendor::Qcom, 2, 4560, 4480, 15, 10900, 5000, 120, 510),
         "PJD110" | "PHY110" => (SocVendor::Qcom, 2, 4470, 4450, 20, 3000, 3000, 100, 510),

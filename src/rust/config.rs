@@ -96,6 +96,7 @@ impl Config {
             .map(|v| v as i64)
             .filter(|&v| (1..=10).contains(&v))
             .unwrap_or(1);
+        let turbo = policy.model == "PJX110";
         let engage_max = policy.default_engage_max_temp_01c().0;
         let engage_resume = policy.default_engage_resume_temp_01c().0;
         Self {
@@ -109,12 +110,12 @@ impl Config {
             ufcs_enable: 1,
             vooc_enable: 1,
             pps_enable: 1,
-            pps_fast_ramp: 0,
+            pps_fast_ramp: u8::from(turbo),
             svooc_cv_enable: 1,
             ufcs_cap_max: policy.ufcs_cap_max.0,
             pps_cap_max: policy.pps_cap_max.0.min(crate::pjx::PPS_MAX_MA),
-            pps_hold_w: 0,
-            pps_soc_cv_only: 0,
+            pps_hold_w: if turbo { 55 } else { 0 },
+            pps_soc_cv_only: if turbo { 90 } else { 0 },
             svooc_cap_max: policy.svooc_cap_max().0,
             soc_cv_only: 85,
             vbat_cv_only: policy.setpoint.0,
@@ -997,7 +998,7 @@ pub fn render_default_conf_for_policy(policy: &DevicePolicy) -> String {
          UFCS_ENABLE={ufcs_enable}\n\
          VOOC_ENABLE={vooc_enable}\n\
          PPS_ENABLE={pps_enable}\n\
-         # PPS 快速爬升（测试）：仅低电量且电流已跟上时缩短等待\n\
+         # PPS 快速爬升（测试）：按电流反馈缩短等待；PJX110 极速模式同时优化高电量恢复\n\
          PPS_FAST_RAMP={pps_fast_ramp}\n\
          # SVOOC_CV_ENABLE={svooc_cv_enable}  # 默认 1 随 VOOC_ENABLE 统一启用；仅排障需旁路交还原厂 SVOOC 时手改为 0\n\
          \n\

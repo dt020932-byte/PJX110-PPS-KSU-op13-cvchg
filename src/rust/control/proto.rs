@@ -8,6 +8,7 @@ use crate::control::pid::{
     HIGH_SOC_GENTLE_COARSE_CAP_MA,
 };
 use crate::control::thresholds::EffThresholds;
+use crate::sys::BatteryLog;
 use crate::units::{BusMa, CellMa, CellMv, CellSeries};
 
 /// Scheme C+ PPS voltage-margin layering below `eff.warn` and bounded hold timers.
@@ -16,6 +17,9 @@ pub const PPS_PRE_WARN_HIGH_R_MARGIN_MV: i64 = 120;
 pub const PPS_PRE_WARN_TIGHT_MARGIN_MV: i64 = 30;
 pub const PPS_HOLD_MAX_MS: u64 = 2500;
 pub const PPS_RAMP_SETTLE_MS: u64 = 2000;
+pub const PPS_FAST_RAMP_POLL_MS: u64 = 500;
+const PPS_FAST_RAMP_TRACK_MS: u64 = 1000;
+const PPS_MAX_COARSE_STEP_MA: i64 = 1000;
 
 /// OEM `oplus_third_pps_target_voltage_check` cell-side current deadband (`±200 mA`) and
 /// `vbus_min = 2 * vbat` floor-stall relief parameters (identical across 2S 1:1 & 1S 2:1 CP).
@@ -216,9 +220,9 @@ impl FastProto {
                 }
             }
             Self::Pps | Self::Ufcs => {
-                if vbat_mv >= eff.stop {
+                if vbat_mv >= eff.guard_stop {
                     200
-                } else if vbat_mv >= eff.warn {
+                } else if vbat_mv >= eff.guard_warn {
                     500
                 } else {
                     1000
@@ -232,6 +236,22 @@ impl FastProto {
             Self::Pps => 5500,
             Self::Ufcs | Self::Svooc => 6500,
         }
+    }
+
+    /// PJX110 can lose current while still reporting PPS at ~7.4 V. Require
+    /// simultaneous drops within two normal polling intervals. Leave 5 V
+    /// fallback to the existing bus-drop path and ignore invalid VBUS readings.
+    pub fn pjx_pps_interrupted(self, prev: &BatteryLog, now: &BatteryLog, dt_ms: u64) -> bool {
+        self == Self::Pps
+            && Self::from_chgtype(prev.charge_type) == Some(self)
+            && Self::from_chgtype(now.charge_type) == Some(self)
+            && prev.wired_online == 1 && now.wired_online == 1
+            && (1..=2000).contains(&dt_ms)
+            && now.wired_vbus_mv > self.high_v_mv()
+            && prev.wired_vbus_mv.saturating_sub(now.wired_vbus_mv) >= 600
+            && prev.vbat_mv.saturating_sub(now.vbat_mv) >= 150
+            && prev.ibat_ma >= 2000 && (0..=1800).contains(&now.ibat_ma)
+            && prev.ibat_ma.saturating_sub(now.ibat_ma) >= 800
     }
 
     pub const fn is_bus_drop_vbus(self, vbus_mv: i64, saw_high_v: bool) -> bool {
@@ -359,7 +379,7 @@ impl FastProto {
                         return None;
                     }
                 } else if vbat < inp.eff.setpoint - 220 && inp.soc < 75 {
-                    (base * 2).min(1000)
+                    (base * 2).min(PPS_MAX_COARSE_STEP_MA)
                 } else if vbat < inp.eff.warn {
                     base.min(250)
                 } else {
@@ -394,11 +414,28 @@ pub struct PpsHoldGuard {
     pub env_hold_elapsed_ms: u64,
     pub ramp_settle_ms: u64,
     pub released_early: bool,
+    weak_start: bool,
+    pub waiting_current: bool,
 }
 
 impl PpsHoldGuard {
     pub fn clear(&mut self) {
         *self = Self::default();
+    }
+
+    pub fn steady_taper_hold(inp: &RegInput<'_>) -> bool {
+        inp.proto == FastProto::Pps && inp.fast_ramp_allowed && inp.cfg.pps_hold_w == 55
+            && (75..inp.proto.cv_soc(inp.cfg).min(90)).contains(&inp.soc)
+            && inp.vbat.0 >= inp.eff.stop && inp.vbat.0 < inp.eff.setpoint - CV_DEADBAND_MV
+            && inp.v_high_ok && is_cp_vbus_in_11v_band(inp.vbus_mv)
+            && !inp.discharging && !inp.cool_mode && !inp.cv_only
+            && inp.gauge.seen_fresh && !inp.gauge.stale
+            && !inp.gauge.slow_mode && inp.gauge.has_ibus_sample && inp.gauge.dt_ms <= 1500
+            && (0..=1).contains(&inp.gauge.dv_mv)
+            && inp.ibat_ibus.0 >= 500
+            && (0..=inp.series.cell_to_bus(CellMa(PPS_KERNEL_DEADBAND_CELL_MA), true).0)
+                .contains(&(inp.target.0 - inp.ibat_ibus.0))
+            && inp.pps_env.is_some_and(|env| env.0 > 0 && inp.target.0 <= env.0 + 100)
     }
 
     /// PPS hysteresis band (mA) below `eff.warn` in normal room-temp conditions.
@@ -412,6 +449,26 @@ impl PpsHoldGuard {
         } else {
             0
         }
+    }
+
+    /// A VBAT change alone marks a sample fresh, even during net discharge.
+    /// Avoid stacking steps on a weak start until measured current catches
+    /// up. Later system load can divert current away from the cells, so a
+    /// large target gap alone must not re-arm this startup check.
+    pub fn wait_for_current(&mut self, inp: &RegInput<'_>) -> bool {
+        if inp.proto != FastProto::Pps {
+            return false;
+        }
+        let target = inp.target.0;
+        let ibus = inp.ibat_ibus.0;
+        let weak = inp.discharging || ibus < (target / 2).clamp(1, 500);
+        if inp.last_written.0 < 0 {
+            self.weak_start = weak;
+        } else if !weak && ibus >= target {
+            self.weak_start = false;
+        }
+        self.waiting_current = weak || (self.weak_start && target - ibus > PPS_MAX_COARSE_STEP_MA);
+        self.waiting_current
     }
 
     /// Evaluate whether PPS should hold steady this tick instead of overwriting `PPS_CURR`.
@@ -482,11 +539,13 @@ impl PpsHoldGuard {
             && target == inp.last_written.0;
         if zone1_settle && self.ramp_settle_ms > 0 {
             let next = self.ramp_settle_ms.saturating_add(dt_ms as u64);
-            // End only the open-CC wait early, after two 500 ms kernel steps
-            // and fresh current tracking inside the kernel deadband.
             // The armed timer starts at 1 (0 means inactive).
             if next < PPS_RAMP_SETTLE_MS {
-                if !(fast_ramp && next > 1000 && Self::tracking_target(inp)) {
+                let tracking = fast_ramp
+                    && next > PPS_FAST_RAMP_POLL_MS
+                    && Self::tracking_target(inp, next)
+                    && (next > PPS_FAST_RAMP_TRACK_MS || Self::tracking_close(inp));
+                if !tracking {
                     self.ramp_settle_ms = next;
                     return Some(false);
                 }
@@ -499,13 +558,36 @@ impl PpsHoldGuard {
         None
     }
 
-    fn tracking_target(inp: &RegInput<'_>) -> bool {
+    pub fn poll_settling(&self, inp: &RegInput<'_>) -> bool {
+        inp.fast_ramp_allowed
+            && inp.proto == FastProto::Pps
+            && (1..=PPS_FAST_RAMP_TRACK_MS).contains(&self.ramp_settle_ms)
+            && (10..60).contains(&inp.soc)
+            && inp.vbat.0 < inp.eff.warn - PPS_PRE_WARN_HIGH_R_MARGIN_MV
+            && !inp.gauge.slow_mode
+    }
+
+    fn tracking_close(inp: &RegInput<'_>) -> bool {
+        let close_ma = inp.series.cell_to_bus(CellMa(PPS_KERNEL_DEADBAND_CELL_MA / 4), true).0;
+        inp.gauge.dt_ms <= 750
+            && inp.gauge.dv_mv <= 25
+            && inp.ibat_ibus.0 >= inp.target.0 - close_ma
+    }
+
+    fn tracking_target(inp: &RegInput<'_>, elapsed: u64) -> bool {
         let g = inp.gauge;
         let tolerance = inp.series.cell_to_bus(CellMa(PPS_KERNEL_DEADBAND_CELL_MA), true).0;
-        inp.v_high_ok && is_cp_vbus_in_11v_band(inp.vbus_mv)
-            && (10..60).contains(&inp.soc)
-            && (3400..inp.eff.setpoint - 250).contains(&inp.vbat.0)
-            && inp.vbat.0 < inp.eff.warn - PPS_PRE_WARN_HIGH_R_MARGIN_MV
+        // High SOC keeps the 250 mA step. Only shorten the wait after a full
+        // second of close tracking, with a flat slope and room for another step.
+        let in_window = if (75..inp.proto.cv_soc(inp.cfg).min(90)).contains(&inp.soc) {
+            elapsed > PPS_FAST_RAMP_TRACK_MS && !inp.cool_mode && g.dv_mv <= 10
+                && (inp.ibat_ibus.0 >= inp.target.0 - tolerance / 4 || g.di_ibus >= tolerance)
+                && inp.vbat.0 + g.dv_mv.max(0) < inp.eff.guard_warn - PPS_PRE_WARN_MARGIN_MV
+        } else {
+            (10..60).contains(&inp.soc) && inp.vbat.0 < inp.eff.setpoint - 250
+                && inp.vbat.0 < inp.eff.warn - PPS_PRE_WARN_HIGH_R_MARGIN_MV
+        };
+        in_window && inp.vbat.0 >= 3400 && inp.v_high_ok && is_cp_vbus_in_11v_band(inp.vbus_mv)
             && inp.cfg.ramp_coarse_ma > 0
             && inp.target.0 < inp.cap.0 * inp.cfg.ramp_coarse_below_pct / 100
             && inp.cap.0 <= crate::pjx::PPS_MAX_MA
@@ -649,7 +731,7 @@ pub fn compute_pps_envelope(inp: PpsEnvInput<'_>) -> Option<BusMa> {
         return None;
     }
     let (vbat, ibus, eff, g) = (inp.vbat.0, inp.ibat_ibus.0, inp.eff, inp.gauge);
-    if vbat >= eff.stop && ibus >= 300 && g.fresh && g.dv_mv >= 10 && vbat + g.dv_mv >= eff.setpoint
+    if vbat >= eff.guard_stop && ibus >= 300 && g.fresh && g.dv_mv >= 10 && vbat + g.dv_mv >= eff.setpoint
     {
         let brake_bus = inp
             .series
@@ -677,7 +759,7 @@ pub fn compute_pps_envelope(inp: PpsEnvInput<'_>) -> Option<BusMa> {
 
     let base_env = (ibus + 500).max(min_floor);
     let rising_fast =
-        g.fresh && (g.dv_mv >= 25 || (g.dv_mv >= 15 && vbat + g.dv_mv >= eff.warn));
+        g.fresh && (g.dv_mv >= 25 || (g.dv_mv >= 15 && vbat + g.dv_mv >= eff.guard_warn));
     let near_warn_tight = !inp.ctx.led_on && vbat >= eff.warn - PPS_PRE_WARN_TIGHT_MARGIN_MV;
     if inp.ctx.ir_drop_hold {
         // Physics-first IR-drop envelope (decoupled from fragile `led_on`-only slashing):
@@ -698,11 +780,52 @@ pub fn compute_pps_envelope(inp: PpsEnvInput<'_>) -> Option<BusMa> {
     } else {
         PPS_PRE_WARN_MARGIN_MV
     };
-    if vbat < eff.warn - margin {
+    if vbat < (if rising_fast { eff.guard_warn } else { eff.warn }) - margin {
         return None;
     }
     if inp.ctx.high_r_mode || rising_fast || near_warn_tight {
         return Some(BusMa(base_env));
     }
     Some(BusMa(inp.ctx.target_current.max(base_env)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+    use crate::control::compute_eff_thresholds;
+
+    #[test]
+    fn pps_delayed_taper_keeps_predictive_brake_and_polling() {
+        let eff = EffThresholds {
+            setpoint: 4440,
+            guard_warn: 4385,
+            guard_stop: 4420,
+            warn: 4400,
+            stop: 4430,
+            ..compute_eff_thresholds(&Config::default(), 8)
+        };
+        let envelope = |dv_mv: i64| {
+            let mut gauge = GaugeTracker::default();
+            gauge.update_sample(CellMv(4422 - dv_mv), CellMa(4200), CellSeries::S2, true, 1000);
+            gauge.update_sample(CellMv(4422), CellMa(4200), CellSeries::S2, true, 1200);
+            assert!(gauge.fresh);
+            compute_pps_envelope(PpsEnvInput {
+                proto: FastProto::Pps,
+                vbat: CellMv(4422),
+                ibat_ibus: BusMa(4200),
+                eff: &eff,
+                gauge: &gauge,
+                v_high_ok: true,
+                series: CellSeries::S2,
+                discharging: false,
+                soc: 59,
+                ctx: PpsEnvContext::default(),
+            }).unwrap().0
+        };
+        assert_eq!(envelope(2), 4450);
+        assert!(envelope(20) < 4200);
+        assert_eq!(FastProto::Pps.cv_poll_ms(4385, &eff), 500);
+        assert_eq!(FastProto::Pps.cv_poll_ms(4420, &eff), 200);
+    }
 }

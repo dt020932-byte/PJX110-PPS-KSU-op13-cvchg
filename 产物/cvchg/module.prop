@@ -1,7 +1,7 @@
 id=voltflow_pjx110
 name=VoltFlow
-version=v1.0.0-beta.1
-versionCode=161
+version=v1.0.0-beta.2
+versionCode=162
 author=dt020932-byte
-description=OnePlus Ace 3 Pro Beta.1 test release with earlier PPS ramp when current is tracking and a clear saved preset state. Installs reset settings and leave the PPS performance preset off. Protocol priority PPS > UFCS > SVOOC.
+description=PJX110 PPS 55 W Beta.2. Faster recovery after short derates and steadier high-charge control. Turbo on by default. Upgrades reset settings and retain logs.
 updateJson=

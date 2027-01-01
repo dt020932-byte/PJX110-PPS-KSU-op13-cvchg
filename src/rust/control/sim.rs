@@ -134,12 +134,13 @@ fn triangular_noise(state: &mut u64) -> f64 {
 
 /// Build a synthetic `DevicePolicy` + default `Config` + full `PlatformCaps` for simulation fixtures.
 pub(crate) fn policy_and_config_for_model(model: &str) -> (DevicePolicy, Config, PlatformCaps) {
-    let policy = test_fixture_policy(model, "6.6-android15-8-4k")
+    let kmi = if model == "PJX110" { "6.1-android14-11-4k" } else { "6.6-android15-8-4k" };
+    let policy = test_fixture_policy(model, kmi)
         .unwrap_or_else(|| panic!("missing test fixture for {}", model));
     let cfg = Config::default_for(&policy);
     let is_adsp = matches!(
         model,
-        "PJZ110" | "PJD110" | "PHY110" | "PLK110" | "RMX3888" | "RMX5010"
+        "PJX110" | "PJZ110" | "PJD110" | "PHY110" | "PLK110" | "RMX3888" | "RMX5010"
     );
     let is_ufcs_pr = matches!(
         model,
@@ -1245,7 +1246,7 @@ fn run_closed_loop_sim(sc: &SimScenario) -> SimReport {
                         triggered_tr = true;
                         rep.timer_reset_events += 1;
                     }
-                    TickEvent::RearmGauge(_) => {}
+                    TickEvent::RearmGauge(_) | TickEvent::CapturePpsInterruption => {}
                 }
             }
             triggered_tr
@@ -1608,7 +1609,14 @@ fn sim_pps_fast_ramp_waits_for_feedback() {
             assert!(fast.ramp_to_4a_s.unwrap() < normal.ramp_to_4a_s.unwrap());
         } else {
             assert_eq!(fast.fast_raises, 0);
-            assert_eq!(fast.ramp_to_4a_s.unwrap(), normal.ramp_to_4a_s.unwrap());
+            // Extra samples change when crossing 4 A is observed. Compare actual target writes.
+            let raises = |r: &SimReport| {
+                r.pps_trace.windows(2)
+                    .filter(|w| w[1].3 > w[0].3)
+                    .map(|w| (w[1].0, w[1].3))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(raises(&fast), raises(&normal));
         }
         assert_eq!(normal.fast_raises, 0);
     }
@@ -1619,6 +1627,44 @@ fn sim_pps_fast_ramp_waits_for_feedback() {
         let rep = run_closed_loop_sim(&sc);
         assert_eq!(rep.engage_count, 1);
         assert_eq!(rep.fast_raises, 0);
+    }
+}
+
+#[test]
+fn sim_pps_fast_ramp_keeps_current_across_60_percent() {
+    // Exercise the shared PPS controller with the existing 2S battery model.
+    let mut sc = SimScenario::base_op13(8, 55_000);
+    sc.cell_capacity_mah = 3050.0;
+    sc.start_soc = 55.0;
+    sc.base_r_mohm = 25.0;
+    sc.duration_s = 190.0;
+    sc.adapter.rise_slew_ma_s = 2500.0;
+    for model in ["PJZ110", "PJX110"] {
+        sc.model = model;
+        let (policy, _, _) = policy_and_config_for_model(sc.model);
+
+        for fast_ramp in [0, 1] {
+            sc.cfg_override = Some(Config::parse_str_for(
+                &format!("PPS_FAST_RAMP={fast_ramp}\n"),
+                &policy,
+            ));
+            let rep = run_closed_loop_sim(&sc);
+            if model != "PJX110" {
+                assert_eq!(rep.fast_raises > 0, fast_ramp == 1);
+            }
+            let before = rep
+                .pps_pack
+                .iter()
+                .rposition(|&(_, soc, _)| soc == 59)
+                .expect("simulation must reach 59% under PPS control");
+            let after = before + 1;
+            let &(_, next_soc, _) = rep.pps_pack.get(after).expect("PPS must remain active at 60%");
+            assert_eq!(next_soc, 60);
+            assert!(rep.pps_trace[before].3 >= 4500);
+            assert_eq!(rep.pps_trace[after].3, rep.pps_trace[before].3);
+            assert!(rep.pps_trace[after].0 - rep.pps_trace[before].0 <= 2.0);
+            assert_eq!((rep.engage_count, rep.bus_drop_events), (1, 0));
+        }
     }
 }
 
@@ -2877,4 +2923,164 @@ fn pps_rejects_single_sample_vbus_dips() {
     assert_eq!(p.stable_power_cap(40, 8900, 9000, 3000), 3000);
     assert_eq!(p.stable_power_cap(40, 0, 9000, 5000), 3636);
     assert_eq!(p.stable_power_cap(0, 8900, 9000, 5000), 5000);
+}
+
+#[test]
+fn pjx_pps_high_soc_feedback() {
+    // PJX110 policy on a synthetic 2S plant. Compare the same voltage ceiling.
+    let mut sc = SimScenario::base_op13(8, 55_000);
+    sc.model = "PJX110";
+    sc.duration_s = 60.0;
+    sc.start_soc = 78.0;
+    sc.base_r_mohm = 22.0;
+    let (pol, _, _) = policy_and_config_for_model(sc.model);
+    sc.cfg_override = Some(Config::parse_str_for("PPS_FAST_RAMP=1\nPPS_HOLD_W=0\nPPS_SOC_CV_ONLY=0", &pol));
+    let old = run_closed_loop_sim(&sc);
+    sc.cfg_override = None;
+    let fast = run_closed_loop_sim(&sc);
+    let mean = |r: &SimReport| r.pps_pack.windows(2)
+        .map(|p| (p[1].0 - p[0].0) * p[0].2).sum::<f64>()
+        / (r.pps_pack.last().unwrap().0 - r.pps_pack[0].0);
+    eprintln!("78% start: pack mean {:.2} -> {:.2} W, fast raises {} -> {}, mV {} -> {}, dC {} -> {}",
+        mean(&old), mean(&fast), old.fast_raises, fast.fast_raises, old.max_vbat_mv, fast.max_vbat_mv,
+        old.max_temp_01c, fast.max_temp_01c);
+    assert_eq!(old.fast_raises, 0);
+    assert!(fast.fast_raises > 0 && mean(&fast) > mean(&old));
+    assert!(fast.peak_bus_ma <= 5000 && fast.max_vbat_mv <= 4445);
+    assert_eq!(fast.failsafe_events + fast.emerg_events + fast.hard_red_events + fast.bus_drop_events, 0);
+}
+
+#[test]
+fn pjx_pps_continuous_high_soc() {
+    let mut sc = SimScenario::base_op13(8, 55_000);
+    sc.model = "PJX110";
+    sc.start_soc = 74.0;
+    sc.duration_s = 560.0;
+    sc.base_r_mohm = 22.0;
+    for (start_s, power_mw) in [(100.0, 33_000), (103.0, 55_000)] {
+        sc.disturbances.push(SimDisturbance { start_s, end_s: start_s + 2.0,
+            kind: DisturbanceKind::SwitchProto { proto: 8, power_mw } });
+    }
+    let (pol, _, _) = policy_and_config_for_model(sc.model);
+    let old = Config::parse_str_for("PPS_FAST_RAMP=1\nPPS_HOLD_W=0\nPPS_SOC_CV_ONLY=0", &pol);
+    let mut baseline = 0.0;
+    for (cfg, cutoff) in [(Some(old), 85), (None, 90)] {
+        sc.cfg_override = cfg;
+        let r = run_closed_loop_sim(&sc);
+        let mut energy = 0.0;
+        let mut elapsed = 0.0;
+        for p in r.pps_pack.windows(2).filter(|p| (75..90).contains(&p[0].1)) {
+            elapsed += p[1].0 - p[0].0;
+            energy += (p[1].0 - p[0].0) * p[0].2;
+        }
+        eprintln!("75-89% avg {:.2}, elapsed {elapsed}, end {}, max {}mV, raises {}, rec {}, cv {:?}",
+            energy / elapsed, r.end_soc, r.max_vbat_mv, r.fast_raises, r.pps_recoveries, r.pps_cv_entry);
+        assert!(elapsed > 0.0 && r.end_soc >= 90);
+        let (entry_soc, entry_mv, _, _) = r.pps_cv_entry.unwrap();
+        assert!(entry_soc == cutoff || (entry_soc < cutoff && entry_mv >= 4440));
+        if cutoff == 85 {
+            baseline = energy / elapsed;
+        } else {
+            assert!(energy / elapsed > baseline);
+        }
+        assert!(r.peak_bus_ma <= 5000 && r.max_vbat_mv <= 4445);
+        assert_eq!(r.failsafe_events + r.emerg_events + r.hard_red_events + r.bus_drop_events, 0);
+    }
+}
+
+#[test]
+fn pjx_pps_long_session() {
+    let mut quick_recovery = false;
+    for r in [22, 30, 44, 80] {
+        for dip in [false, true] {
+            let mut sc = SimScenario::base_op13(8, 55_000);
+            sc.model = "PJX110";
+            sc.start_soc = 20.0;
+            sc.duration_s = 4000.0;
+            sc.base_r_mohm = r as f64;
+            sc.tfg_model = true;
+            if dip {
+                for (start_s, power_mw) in [(1300.0, 33_000), (1303.0, 55_000)] {
+                    sc.disturbances.push(SimDisturbance {
+                        start_s, end_s: start_s + 2.0,
+                        kind: DisturbanceKind::SwitchProto { proto: 8, power_mw },
+                    });
+                }
+            }
+            let rep = run_closed_loop_sim(&sc);
+            let mut energy = 0.0;
+            let mut secs = 0.0;
+            for p in rep.pps_pack.windows(2).filter(|p| (75..90).contains(&p[0].1)) {
+                secs += p[1].0 - p[0].0;
+                energy += (p[1].0 - p[0].0) * p[0].2;
+            }
+            let avg = energy / secs;
+            let recovery = rep.pps_trace.iter().find(|p| p.0 >= 1303.0 && p.3 >= 4500).map(|p| p.0 - 1303.0);
+            let to_90 = rep.pps_pack.iter().find(|p| p.1 >= 90).map(|p| p.0).unwrap();
+            eprintln!("CASE r={r} dip={dip} avg={avg:.3} secs={secs:.2} to90={to_90:.2} end={} vmax={} rec={} time_to_4500={recovery:?}",
+                rep.end_soc, rep.max_vbat_mv, rep.pps_recoveries);
+            assert_eq!(rep.engage_count, 1);
+            assert!(secs > 0.0 && rep.end_soc >= 90);
+            assert_eq!(rep.failsafe_events + rep.emerg_events + rep.hard_red_events + rep.bus_drop_events, 0);
+            assert!(rep.max_vbat_mv <= 4445 && rep.peak_bus_ma <= 5000);
+            if dip {
+                assert!(rep.pps_trace.iter().filter(|p| (1300.0..1303.0).contains(&p.0)).all(|p| p.3 <= 3000));
+            }
+            if r == 22 && dip {
+                quick_recovery = rep.pps_recoveries == 1 && recovery.is_some_and(|seconds| seconds <= 30.0);
+                assert!(avg >= 40.0);
+            }
+            if r == 30 && !dip {
+                assert!(avg >= 35.8);
+            }
+        }
+    }
+    assert!(quick_recovery);
+}
+
+#[test]
+fn pjx_pps_long_session_recovery_guards() {
+    let mut scenario = SimScenario::base_op13(8, 55_000);
+    scenario.model = "PJX110";
+    scenario.start_soc = 20.0;
+    scenario.duration_s = 1800.0;
+    scenario.base_r_mohm = 22.0;
+    scenario.tfg_model = true;
+    for (start_s, power_mw) in [(1300.0, 33_000), (1303.0, 55_000)] {
+        scenario.disturbances.push(SimDisturbance {
+            start_s, end_s: start_s + 2.0,
+            kind: DisturbanceKind::SwitchProto { proto: 8, power_mw },
+        });
+    }
+    let (policy, _, _) = policy_and_config_for_model(scenario.model);
+    for case in ["off", "long", "warm", "connector", "slow", "cv", "headroom"] {
+        let mut blocked = scenario.clone();
+        match case {
+            "off" => blocked.cfg_override = Some(Config::parse_str_for("PPS_FAST_RAMP=0\nPPS_HOLD_W=0\nPPS_SOC_CV_ONLY=0", &policy)),
+            "long" => {
+                blocked.disturbances[1].start_s = 1320.0;
+                blocked.disturbances[1].end_s = 1322.0;
+            }
+            "warm" => { blocked.start_temp_01c = 415.0; blocked.ambient_temp_01c = 410.0; }
+            "connector" => blocked.disturbances.push(SimDisturbance {
+                start_s: 1301.0, end_s: 1310.0,
+                kind: DisturbanceKind::KernelSafety { voter: "BTB_TEMP_OVER_VOTER", limit_ma: 2000 },
+            }),
+            "slow" => blocked.gauge_period_ms = 4000,
+            "cv" => blocked.cfg_override = Some(Config::parse_str_for("PPS_SOC_CV_ONLY=79", &policy)),
+            "headroom" => blocked.base_r_mohm = 44.0,
+            _ => unreachable!(),
+        }
+        let report = run_closed_loop_sim(&blocked);
+        assert!(!report.pps_trace.is_empty(), "{case}");
+        assert_eq!(report.pps_recoveries, 0, "{case}");
+        assert!(report.peak_bus_ma <= 5000 && report.max_vbat_mv <= 4445, "{case}");
+        assert_eq!(report.failsafe_events + report.emerg_events + report.hard_red_events, 0, "{case}");
+        if case == "connector" {
+            assert!(report.saw_kernel_safety_win);
+            assert!(report.pps_trace.iter()
+                .filter(|sample| (1302.0..1310.0).contains(&sample.0))
+                .all(|sample| sample.3 <= 2000));
+        }
+    }
 }

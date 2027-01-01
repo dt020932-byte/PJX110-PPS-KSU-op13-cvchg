@@ -371,9 +371,12 @@ fn svooc_canary_tripped(env: &SysEnv) -> bool {
 impl HwReconciler {
     fn sync_proto_switches(&mut self, env: &SysEnv, want: (u8, u8, u8, u8), force: bool) {
         if force || self.last_proto_switches != Some(want) {
-            let _ = sync_protocol_disables(env, want.0, want.1, want.2);
+            let ok = sync_protocol_disables(env, want.0, want.1, want.2);
             let _ = sync_plc_force_buck(env, want.3 == 1);
-            self.last_proto_switches = Some(want);
+            if !ok {
+                log_line("WARN protocol switch write failed, retry on next tick");
+            }
+            self.last_proto_switches = ok.then_some(want);
         }
     }
 
@@ -630,7 +633,7 @@ impl HwReconciler {
         let want_switches = (
             engine.cfg.ufcs_enable,
             engine.cfg.vooc_enable,
-            engine.cfg.pps_enable,
+            if hw.suspend_pps { 0 } else { engine.cfg.pps_enable },
             engine.cfg.bypass_force_buck,
         );
 
@@ -638,6 +641,8 @@ impl HwReconciler {
         match hw.control {
             ControlOut::Released { clear_proto_disables } => {
                 let need_release = !self.initialized
+                    || (hw.suspend_pps && !env.dry_run && self.mode == ReconcilerMode::Released
+                        && vot_force_active_is_on(env, "PPS_CURR"))
                     || self.forces_applied
                     || self.mode != ReconcilerMode::Released
                     || (clear_proto_disables && self.last_proto_switches.is_some());
@@ -662,7 +667,16 @@ impl HwReconciler {
                     self.last_force_check_ms = 0;
                 }
                 if hw.apply_proto_switches {
-                    self.sync_proto_switches(env, want_switches, need_release);
+                    // Renegotiation can reset the vote independently of our cached
+                    // config. The node writer compares both fields before writing.
+                    if hw.suspend_pps && !need_release && self.last_proto_switches == Some(want_switches) {
+                        if !set_disable_node(env, "PPS_DISABLE", 1) {
+                            log_line("PPS_INTERRUPTED cannot restore PPS_DISABLE, retrying");
+                            self.last_proto_switches = None;
+                        }
+                    } else {
+                        self.sync_proto_switches(env, want_switches, need_release);
+                    }
                 } else {
                     let _ = sync_plc_force_buck(env, false);
                 }
@@ -1466,6 +1480,11 @@ impl Controller {
             match ev {
                 TickEvent::Log(m) => log_line(&m),
                 TickEvent::Csv(r) => self.write_csv_row(&r),
+                TickEvent::CapturePpsInterruption => {
+                    if !self.env.dry_run {
+                        crate::bundle::capture_pps_interruption(&self.env);
+                    }
+                }
                 TickEvent::RearmGauge(rate) => {
                     let _ = vset(&self.env, &self.env.vot_dir.join("GAUGE_UPDATE/force_active"), "0");
                     if !set_vot_pair(&self.env, "GAUGE_UPDATE", &rate.to_string(), "1") {

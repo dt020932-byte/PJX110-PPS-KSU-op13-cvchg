@@ -14,7 +14,7 @@ use crate::control::pid::{
 };
 use crate::control::proto::{
     compute_pps_envelope, FastProto, PpsEnvContext, PpsEnvInput, TimerResetStrategy,
-    PPS_PRE_WARN_HIGH_R_MARGIN_MV,
+    PPS_FAST_RAMP_POLL_MS, PPS_PRE_WARN_HIGH_R_MARGIN_MV, PPS_PRE_WARN_MARGIN_MV,
 };
 use crate::control::thermal::{TfgGuardState, ThermalInput, ThermalState};
 use crate::control::thresholds::{
@@ -276,6 +276,7 @@ pub struct DesiredHw {
     pub control: ControlOut,
     pub chg_disable: bool,
     pub apply_proto_switches: bool,
+    pub suspend_pps: bool,
     pub ht_hold: bool,
     pub fv_target: i64,
     pub gauge_rate: i64,
@@ -288,6 +289,7 @@ pub enum TickEvent {
     Log(String),
     Csv(CsvRowData),
     RearmGauge(i64),
+    CapturePpsInterruption,
     TimerReset(&'static str),
 }
 
@@ -352,6 +354,7 @@ pub enum HoldState {
     PlcBypass { clear_hits: u8, timeout_hits: u8 },
     DoneFull,
     DropLatched,
+    PpsInterrupted { offline_since_ms: Option<u64> },
 }
 
 /// State that exists ONLY during active fast-charge control (dropped automatically on exit).
@@ -370,6 +373,7 @@ pub struct ActiveSession {
     // Prior negotiated limit and optional (drop time, pre-drop thermal limit).
     pps_prev_cap: i64,
     pps_prev_vbus: i64,
+    last_sample_ms: u64,
     pps_dip: Option<(u64, i64)>,
     pub safety_shadow: KernelSafetyShadowTracker,
     pub saw_high_v: bool,
@@ -408,6 +412,7 @@ impl ActiveSession {
             peak_tracker: SustainedPeakTracker::default(),
             pps_prev_cap: 0,
             pps_prev_vbus: 0,
+            last_sample_ms: now_ms,
             pps_dip: None,
             safety_shadow: KernelSafetyShadowTracker::default(),
             saw_high_v: false,
@@ -608,6 +613,7 @@ impl ControlEngine {
             ChargePhase::Hold(HoldState::PlcBypass { .. }) => "bypass",
             ChargePhase::Hold(HoldState::DoneFull) => "done_full",
             ChargePhase::Hold(HoldState::DropLatched) => "drop_latched",
+            ChargePhase::Hold(HoldState::PpsInterrupted { .. }) => "pps_interrupted",
             ChargePhase::Active(a) if a.cv_stage.is_cv_only() => "cv_only",
             ChargePhase::Active(_) => "engaged",
             ChargePhase::AdspVoocAssist(_) => "adsp_assist",
@@ -784,12 +790,18 @@ impl ControlEngine {
         let ladder_avail = cvchg_loaded
             && self.cfg.ladder_hook_enable == 1
             && !self.active().is_some_and(|a| a.ladder_dead);
-        let base = compute_eff_thresholds_full(
-            &self.cfg,
-            ct,
-            ladder_avail,
-            self.policy.pps_no_ladder_clamp.0,
-        );
+        // The PJX110 stock PPS curve can exit at 4470 mV even with a registered ladder hook.
+        // Keep a 30 mV margin for transient voltage rise during taper.
+        let pjx_stock_taper = ct == FastProto::Pps.chgtype() && self.policy.model == "PJX110";
+        let no_ladder_clamp = self.policy.pps_no_ladder_clamp.0;
+        let clamp = if pjx_stock_taper { no_ladder_clamp.min(4440) } else { no_ladder_clamp };
+        let mut base = compute_eff_thresholds_full(&self.cfg, ct, ladder_avail && !pjx_stock_taper, clamp);
+        if pjx_stock_taper && self.cfg.pps_fast_ramp == 1 {
+            // Delay the steady-state taper. The predictive brake and emergency thresholds
+            // still use the same voltage margins as the standard profile.
+            base.warn = (base.setpoint - 40).min(self.cfg.warn_zone).max(base.warn);
+            base.stop = (base.setpoint - 10).min(self.cfg.stop_zone).max(base.warn + 1).max(base.stop);
+        }
         self.eff = base.with_backoff(self.session.ovp_backoff_mv);
     }
 
@@ -1003,6 +1015,11 @@ impl ControlEngine {
             control,
             chg_disable: fs,
             apply_proto_switches: !ht,
+            // Never force all three protocols off when PPS is the only allowed one.
+            suspend_pps: matches!(self.phase, ChargePhase::Hold(HoldState::PpsInterrupted { .. }))
+                && !self.clean_unplug_exit
+                && self.caps.has_pps_disable
+                && (self.cfg.ufcs_enable == 1 || self.cfg.vooc_enable == 1),
             ht_hold: ht,
             fv_target: self.cfg.fv_target,
             gauge_rate: self.cfg.gauge_rate,
@@ -1138,6 +1155,13 @@ impl ControlEngine {
         let ChargePhase::Active(a) = &mut self.phase else { return };
         let th = &mut self.session.thermal;
         let now = obs.now_ms;
+        let recovery_margin = if self.policy.model == "PJX110" && self.cfg.pps_fast_ramp == 1
+            && !a.pid.dcir.high_r_mode && !a.pid.ir_drop_hold
+        {
+            PPS_PRE_WARN_MARGIN_MV
+        } else {
+            PPS_PRE_WARN_HIGH_R_MARGIN_MV
+        };
         let safe = a.proto == FastProto::Pps && self.cfg.pps_hold_w > 0 && self.cfg.pps_enable == 1
             && self.cap_valid && high && (6500..=11000).contains(&self.batt.wired_vbus_mv)
             && !self.batt.discharging && self.batt.ibat_ma > 0
@@ -1148,7 +1172,7 @@ impl ControlEngine {
             // Respect earlier user cutoffs; never expedite at or above 90%.
             && (1..a.proto.cv_soc(&self.cfg).min(90)).contains(&self.batt.ui_soc)
             && self.batt.vbat_mv.saturating_add(a.gauge.dv_mv.max(0))
-                < self.eff.warn - PPS_PRE_WARN_HIGH_R_MARGIN_MV
+                < self.eff.warn - recovery_margin
             && !a.cv_stage.is_cv_only() && !a.gauge.slow_mode && !a.gauge.stale
             && !a.pid.freeze_raise && !a.pid.hw_trip.is_armed() && a.pid.ratchet.cap.is_none()
             && !self.session.conservative_cell && self.session.ovp_cap_ma.is_none()
@@ -1674,6 +1698,28 @@ impl ControlEngine {
             Self::log(&mut ev, format!("TICK {} phase=loop_enter online={}", self.tick, usb_str));
         }
 
+        // Keep the controller alive through brief disconnects during renegotiation.
+        // Missing telemetry alone must neither release the latch nor restart the daemon.
+        if let ChargePhase::Hold(HoldState::PpsInterrupted { offline_since_ms }) = &mut self.phase {
+            let wired = obs.batt.as_ref().map(|b| b.wired_online);
+            let offline = match obs.usb_online {
+                Some(true) => false,
+                Some(false) => matches!(wired, None | Some(0)),
+                None => wired == Some(0),
+            };
+            if let Some(b) = obs.batt {
+                self.batt = b;
+            }
+            if offline {
+                let since = offline_since_ms.get_or_insert(obs.now_ms);
+                if obs.now_ms.saturating_sub(*since) >= 3000 {
+                    return self.step_offline(obs, usb_str, ev);
+                }
+            } else {
+                *offline_since_ms = None;
+            }
+            return self.finish_tick(obs, ev, 500, false);
+        }
         if let Some(early) = self.step_ingest(obs, tlog, &mut ev) {
             return early;
         }
@@ -1709,11 +1755,32 @@ impl ControlEngine {
             return Some(self.finish_tick(obs, std::mem::take(ev), 2000, false));
         };
         self.fetch_fail = 0;
-        let prior = self.batt.wired_vbus_mv;
-        if let Some(a) = self.active_mut() {
-            a.pps_prev_vbus = if a.proto == FastProto::Pps { prior } else { 0 };
-        }
+        let prior = self.batt;
         self.batt = *b;
+        if let ChargePhase::Active(a) = &mut self.phase {
+            let dt = obs.now_ms.saturating_sub(a.last_sample_ms);
+            a.last_sample_ms = obs.now_ms;
+            a.pps_prev_vbus = if a.proto == FastProto::Pps { prior.wired_vbus_mv } else { 0 };
+            // Check before any gauge rearm or renegotiation can be queued.
+            if self.policy.model == "PJX110"
+                && a.renegotiate_until_ms == 0
+                && a.proto.pjx_pps_interrupted(&prior, b, dt)
+            {
+                Self::log(ev, format!(
+                    "PPS_INTERRUPTED dt={}ms vbus={}->{} vbat={}->{} ibat={}->{} target={} -> release until unplug",
+                    dt, prior.wired_vbus_mv, b.wired_vbus_mv, prior.vbat_mv, b.vbat_mv,
+                    prior.ibat_ma, b.ibat_ma, a.target.0
+                ));
+                self.enter_phase(ChargePhase::Hold(HoldState::PpsInterrupted { offline_since_ms: None }), false);
+                self.csv(ev, "PPS_INTERRUPTED");
+                ev.push(TickEvent::CapturePpsInterruption);
+                let mut out = self.finish_tick(obs, std::mem::take(ev), 500, false);
+                if !out.hw.suspend_pps {
+                    Self::log(&mut out.events, "PPS_DISABLE unavailable or PPS only -> stock control".into());
+                }
+                return Some(out);
+            }
+        }
         if tlog {
             Self::log(
                 ev,
@@ -2579,7 +2646,7 @@ impl ControlEngine {
             self.policy.cell_series,
             CellMv(self.batt.vbat_mv),
         );
-        let (out, pre_target, new_ir, new_hr, r_mohm, dv, di, di_ibus, integral, trip_armed) = {
+        let (out, pre_target, new_ir, new_hr, r_mohm, dv, di, di_ibus, integral, trip_armed, fast_poll) = {
             let ChargePhase::Active(a) = &mut self.phase else { unreachable!() };
             let (was_ir, was_hr, pre_target) =
                 (a.pid.ir_drop_hold, a.pid.dcir.high_r_mode, a.target.0);
@@ -2603,7 +2670,8 @@ impl ControlEngine {
                     pre_warn_margin_mv: a.pid.dcir.pps_pre_warn_margin_mv(cool_mode),
                 },
             });
-            let out = a.pid.step(&RegInput {
+            let was_waiting = a.pid.pps_hold.waiting_current;
+            let input = RegInput {
                 cfg: &self.cfg,
                 eff: &self.eff,
                 gauge: &a.gauge,
@@ -2627,12 +2695,25 @@ impl ControlEngine {
                 cool_mode,
                 fast_ramp_allowed: self.cfg.pps_fast_ramp == 1
                     && self.cfg.pps_enable == 1
+                    && (self.batt.ui_soc < 75 || (self.policy.model == "PJX110"
+                        && self.cfg.pps_hold_w == 55 && self.cap_valid
+                        && !obs.kernel_safety.node_missing && obs.kernel_safety.malformed_lines == 0
+                        && self.session.ovp_cap_ma.is_none() && self.session.thermal.drop_ms == 0))
                     && !self.session.conservative_cell
                     && self.session.drop_count == 0
                     && self.session.thermal.init
                     && (220..380).contains(&self.batt.batt_temp)
                     && self.session.thermal.pred < 380.min(self.cfg.thermal_target - 20),
-            });
+            };
+            let out = a.pid.step(&input);
+            let fast_poll = a.pid.pps_hold.poll_settling(&input);
+            let waiting = a.pid.pps_hold.waiting_current;
+            if waiting != was_waiting {
+                Self::log(&mut ev, format!(
+                    "PPS_WAIT_CURRENT wait={waiting} target={pre_target} ibat_ibus={} discharging={} vbus={}",
+                    ibat_ibus.0, self.batt.discharging, self.batt.wired_vbus_mv
+                ));
+            }
             if a.pid.pps_hold.released_early && out.should_write && out.target_current.0 > pre_target {
                 Self::log(&mut ev, format!(
                     "PPS_FAST_RAMP soc={} temp={} ibat_ibus={} target={} -> {}mA",
@@ -2651,6 +2732,7 @@ impl ControlEngine {
                 a.gauge.effective_di_ibus(series, v_high),
                 a.pid.integral,
                 a.pid.hw_trip.is_armed(),
+                fast_poll,
             )
         };
 
@@ -2680,6 +2762,9 @@ impl ControlEngine {
         self.step_tr_verify(now, &ctx, &mut ev);
 
         let mut sleep_ms = proto.cv_poll_ms(self.batt.vbat_mv, &self.eff);
+        if fast_poll {
+            sleep_ms = sleep_ms.min(PPS_FAST_RAMP_POLL_MS);
+        }
         if trip_armed
             || (v_high
                 && !self.batt.discharging

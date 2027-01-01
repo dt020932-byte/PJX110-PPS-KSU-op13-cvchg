@@ -624,7 +624,7 @@ fn replay_csv_records(
                     sum.timer_resets += 1;
                     need_finish_tr = true;
                 }
-                TickEvent::RearmGauge(_) => {}
+                TickEvent::RearmGauge(_) | TickEvent::CapturePpsInterruption => {}
             }
         }
 
@@ -956,7 +956,7 @@ fn replay_csv_counterfactual(
                     sum.timer_resets += 1;
                     need_finish_tr = true;
                 }
-                TickEvent::RearmGauge(_) => {}
+                TickEvent::RearmGauge(_) | TickEvent::CapturePpsInterruption => {}
             }
         }
 

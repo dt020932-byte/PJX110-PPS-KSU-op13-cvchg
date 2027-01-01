@@ -1485,6 +1485,99 @@ fn test_ufcs_ramp_suppresses_low_v_kd_and_mid_coarse() {
 }
 
 #[test]
+fn pps_startup_needs_net_charge_before_raising() {
+    use crate::control::{ControlEngine, StartupObs, TickEvent};
+    // On a 2S pack a voltage change alone marks the gauge fresh. Neither
+    // zero net current nor a net discharge proves that PPS is tracking.
+    for fast in [0, 1] {
+        for discharging in [true, false] {
+            let policy = DevicePolicy::op13_baseline();
+            let mut cfg = Config::default_for(&policy);
+            cfg.pps_fast_ramp = fast;
+            cfg.pps_hold_w = i64::from(fast) * 55;
+            let caps = PlatformCaps { has_pps_curr: true, ..PlatformCaps::default() };
+            let (mut engine, _) = ControlEngine::new(cfg, policy, caps, true);
+            engine.init_session(&StartupObs {
+                now_ms: 500, init_temp: Some(235), cvchg_loaded: true, ..StartupObs::default()
+            });
+            let mut targets = Vec::new();
+            for (i, ma) in [0, 0, 0, 0, 0, 0, 0, 20, 250, 490, 1300, 0, 1100, 1200, 2400].into_iter().enumerate() {
+                let obs = TickObs {
+                    now_ms: 1000 * (i as u64 + 1),
+                    batt: Some(BatteryLog {
+                        batt_temp: 235, shell_temp: 235, ui_soc: 21, wired_online: 1,
+                        vbat_mv: 3650 + 15 * i as i64, wired_vbus_mv: 7300 + 30 * i as i64,
+                        charge_type: 8, ibat_ma: ma, discharging: discharging && ma == 0,
+                        ..BatteryLog::default()
+                    }),
+                    adapter_power: 55_000, cpa_power: 55_000, cvchg_loaded: true,
+                    ..TickObs::default()
+                };
+                let out = engine.step_tick(&obs);
+                assert!(!out.hw.chg_disable);
+                let state_change = out.events.iter().find_map(|ev| match ev {
+                    TickEvent::Log(s) if s.starts_with("PPS_WAIT_CURRENT ") => Some(s.as_str()),
+                    _ => None,
+                });
+                if i == 0 || i == 10 {
+                    let expected = if i == 0 { "wait=true" } else { "wait=false" };
+                    assert!(state_change.is_some_and(|msg| msg.contains(expected)));
+                } else if i < 10 {
+                    assert!(state_change.is_none(), "repeated hold should be silent");
+                }
+                targets.push(engine.active().unwrap().target.0);
+            }
+            assert_eq!(&targets[..10], &[1500; 10], "fast={fast} discharge={discharging}");
+            assert!(targets[10] > 1500);
+            assert!(targets[11] <= targets[10]);
+            // Lag exceeds one full PPS coarse step, even after settling.
+            assert_eq!(targets[13], targets[10]);
+            assert!(targets[14] > targets[13]);
+        }
+    }
+}
+
+#[test]
+fn pps_weak_feedback_allows_safety_cuts_and_recovery() {
+    let cfg = Config::default();
+    let eff = compute_eff_thresholds(&cfg, 8);
+    let mut gauge = GaugeTracker::default();
+    gauge.update_sample(CellMv(3800), CellMa(0), CellSeries::S2, true, 1000);
+    gauge.update_sample(CellMv(3805), CellMa(0), CellSeries::S2, true, 2000);
+    let weak = RegInput {
+        cfg: &cfg, eff: &eff, gauge: &gauge, proto: FastProto::Pps,
+        series: CellSeries::S2, vbat: CellMv(3805), vbus_mv: 7800,
+        ibat_ibus: BusMa(0), soc: 21, discharging: true, v_high_ok: true,
+        cv_only: false, cap: BusMa(5000), tfg_protect: None, thermal_ceil: BusMa(5000),
+        pps_env: None, kernel_safety: None, dt_ms: 1000, target: BusMa(1500),
+        last_written: BusMa(-1), cool_mode: false, fast_ramp_allowed: true,
+    };
+    let mut pid = PidState::default();
+    let first = pid.step(&weak);
+    assert_eq!(first.target_current, BusMa(1500));
+    assert!(first.should_write);
+    let held = RegInput { last_written: BusMa(1500), ..weak };
+    assert!(!pid.step(&held).should_write);
+    assert_eq!(pid.integral, 0);
+    for limit in [
+        RegInput { thermal_ceil: BusMa(600), ..held },
+        RegInput { kernel_safety: Some(BusMa(600)), ..held },
+        RegInput { cap: BusMa(600), ..held },
+    ] {
+        let cut = pid.clone().step(&limit);
+        assert_eq!(cut.target_current, BusMa(600));
+        assert!(cut.should_write);
+    }
+    let mut recovered = gauge.clone();
+    recovered.update_sample(CellMv(3810), CellMa(350), CellSeries::S2, true, 3000);
+    let out = pid.step(&RegInput {
+        gauge: &recovered, vbat: CellMv(3810), target: BusMa(600), last_written: BusMa(600),
+        discharging: false, ibat_ibus: BusMa(350), ..held
+    });
+    assert!(out.target_current.0 > 600);
+}
+
+#[test]
 fn pps_early_raise_needs_fresh_feedback_and_unrestricted_current() {
     let cfg = Config::parse_str_for("PPS_FAST_RAMP=1", &DevicePolicy::op13_baseline());
     let eff = compute_eff_thresholds(&cfg, 8);
@@ -1505,6 +1598,27 @@ fn pps_early_raise_needs_fresh_feedback_and_unrestricted_current() {
         pid.step(&input).target_current.0
     };
     assert_eq!(step(ready), 3500);
+    // One kernel step is enough only with a new, nearly on-target gauge sample.
+    let mut close = GaugeTracker::default();
+    close.update_sample(CellMv(3950), CellMa(2400), CellSeries::S2, true, 1000);
+    close.update_sample(CellMv(3965), CellMa(2475), CellSeries::S2, true, 1500);
+    let quick = RegInput { gauge: &close, ibat_ibus: BusMa(2475), dt_ms: 500, ..ready };
+    assert_eq!(step(quick), 3500);
+    let slow_sample = GaugeTracker { dt_ms: 1000, ..close.clone() };
+    let sharp_rise = GaugeTracker { dv_mv: 35, ..close.clone() };
+    let stale_quick_sample = GaugeTracker { fresh: false, ..close.clone() };
+    for blocked in [
+        RegInput { dt_ms: 499, ..quick },
+        RegInput { ibat_ibus: BusMa(2449), ..quick },
+        RegInput { gauge: &slow_sample, ..quick },
+        RegInput { gauge: &sharp_rise, ..quick },
+        RegInput { gauge: &stale_quick_sample, ..quick },
+        RegInput { fast_ramp_allowed: false, ..quick },
+        RegInput { thermal_ceil: BusMa(4200), ..quick },
+        RegInput { soc: 60, ..quick },
+    ] {
+        assert_eq!(step(blocked), 2500, "{blocked:?}");
+    }
     // A changed voltage confirms a new sample even when measured current is flat.
     let mut flat = GaugeTracker::default();
     flat.update_sample(CellMv(3960), CellMa(2400), CellSeries::S2, true, 1000);
@@ -1534,6 +1648,51 @@ fn pps_early_raise_needs_fresh_feedback_and_unrestricted_current() {
         assert_eq!(step(blocked), 2500, "{blocked:?}");
     }
     assert_eq!(step(RegInput { thermal_ceil: BusMa(1800), ..ready }), 1800);
+}
+
+#[test]
+fn pjx_pps_high_soc_requires_stable_tracking_and_headroom() {
+    let e = pjx_break_engine();
+    let mut cfg = e.cfg.clone();
+    cfg.pps_soc_cv_only = 90;
+    let eff = crate::control::compute_eff_thresholds_full(&cfg, 8, false, 4440);
+    let mut gauge = GaugeTracker::default();
+    gauge.update_sample(CellMv(4295), CellMa(2250), CellSeries::S2, true, 1000);
+    gauge.update_sample(CellMv(4300), CellMa(2500), CellSeries::S2, true, 2000);
+    let ready = RegInput {
+        cfg: &cfg, eff: &eff, gauge: &gauge, proto: FastProto::Pps,
+        series: CellSeries::S2, vbat: CellMv(4300), vbus_mv: 9100,
+        ibat_ibus: BusMa(2500), soc: 75, discharging: false, v_high_ok: true,
+        cv_only: false, cap: BusMa(5000), tfg_protect: None, thermal_ceil: BusMa(5000),
+        pps_env: None, kernel_safety: None, dt_ms: 1000, target: BusMa(2500),
+        last_written: BusMa(2500), cool_mode: false, fast_ramp_allowed: true,
+    };
+    let step = |input: RegInput<'_>| {
+        let mut pid = PidState::default();
+        pid.pps_hold.ramp_settle_ms = 1;
+        pid.step(&input).target_current.0
+    };
+    assert_eq!(step(ready), 2750);
+    assert_eq!(step(RegInput { soc: 89, ..ready }), 2750);
+    let stale = GaugeTracker { fresh: false, ..gauge.clone() };
+    let steep = GaugeTracker { dv_mv: 11, ..gauge.clone() };
+    let lagging = GaugeTracker { di_ibus: 10, ..gauge.clone() };
+    for blocked in [
+        RegInput { dt_ms: 999, ..ready },
+        RegInput { soc: 74, ..ready },
+        RegInput { soc: 90, ..ready },
+        RegInput { vbat: CellMv(eff.guard_warn - 65), ..ready },
+        RegInput { gauge: &stale, ..ready },
+        RegInput { gauge: &steep, ..ready },
+        RegInput { gauge: &lagging, ibat_ibus: BusMa(2400), ..ready },
+        RegInput { kernel_safety: Some(BusMa(3000)), ..ready },
+        RegInput { thermal_ceil: BusMa(3000), ..ready },
+        RegInput { tfg_protect: Some(BusMa(3000)), ..ready },
+        RegInput { fast_ramp_allowed: false, ..ready },
+        RegInput { cv_only: true, ..ready },
+    ] {
+        assert!(step(blocked) <= 2500, "{blocked:?}");
+    }
 }
 
 #[test]
@@ -9372,3 +9531,392 @@ fn test_audit_fixes_stale_ko_ladder_fallback_dt_neg_cache_svooc_canary_and_fs_pi
     let _ = fs::remove_dir_all(base);
 }
 
+fn pjx_break_engine() -> crate::control::ControlEngine {
+    use crate::control::{ControlEngine, StartupObs};
+    let mut policy = DevicePolicy::op13_baseline();
+    policy.model = "PJX110".into();
+    let mut cfg = Config::default_for(&policy);
+    cfg.pps_fast_ramp = 1;
+    cfg.pps_hold_w = 55;
+    let caps = PlatformCaps {
+        has_pps_curr: true,
+        has_pps_disable: true,
+        has_ufcs_curr: true,
+        has_gauge_update: true,
+        ..PlatformCaps::default()
+    };
+    let (mut engine, _) = ControlEngine::new(cfg, policy, caps, true);
+    engine.init_session(&StartupObs {
+        now_ms: 500,
+        init_temp: Some(240),
+        cvchg_loaded: true,
+        ..StartupObs::default()
+    });
+    engine
+}
+
+fn pjx_sample(now_ms: u64, (vbat_mv, ibat_ma, wired_vbus_mv): (i64, i64, i64)) -> TickObs {
+    TickObs {
+        now_ms,
+        adapter_power: 55000,
+        cpa_power: 55000,
+        batt: Some(BatteryLog {
+            batt_temp: 240,
+            shell_temp: 240,
+            ui_soc: 17,
+            wired_online: 1,
+            charge_type: 8,
+            vbat_mv,
+            ibat_ma,
+            wired_vbus_mv,
+            ..BatteryLog::default()
+        }),
+        ..TickObs::default()
+    }
+}
+
+#[test]
+fn pjx_pps_speed_mode_defaults_on_only_for_pjx() {
+    let mut policy = DevicePolicy::op13_baseline();
+    assert_eq!(Config::default_for(&policy).pps_fast_ramp, 0);
+    policy.model = "PJX110".into();
+    assert_eq!(policy.pps_cap_max, BusMa(5000));
+    let text = crate::config::render_default_conf_for_policy(&policy);
+    let cfg = Config::parse_str_for(&text, &policy);
+    assert_eq!((cfg.pps_enable, cfg.pps_fast_ramp, cfg.pps_cap_max, cfg.pps_hold_w, cfg.pps_soc_cv_only),
+        (1, 1, 5000, 55, 90));
+    assert_eq!(cfg.soc_cv_only, 85);
+    let off = Config::parse_str_for("PPS_FAST_RAMP=0\nPPS_CAP_MAX=3000\nPPS_HOLD_W=0\nPPS_SOC_CV_ONLY=0", &policy);
+    assert_eq!((off.pps_fast_ramp, off.pps_cap_max, off.pps_hold_w, off.pps_soc_cv_only), (0, 3000, 0, 0));
+    assert_eq!(Config::parse_str_for("PPS_FAST_RAMP=0", &policy).pps_fast_ramp, 0);
+}
+
+#[test]
+fn pjx_pps_tapers_before_stock_curve_exit_with_or_without_ladder() {
+    for ladder in [false, true] {
+        for soc in [59, 60] {
+            for fast in [false, true] {
+                let mut e = pjx_break_engine();
+                e.cfg.ladder_hook_enable = u8::from(ladder);
+                e.cfg.pps_fast_ramp = u8::from(fast);
+                let sample = |ms, vbat| {
+                    let mut obs = pjx_sample(ms, (vbat, 4700, 9200));
+                    obs.cvchg_loaded = ladder;
+                    obs.batt.as_mut().unwrap().ui_soc = soc;
+                    obs
+                };
+                e.step_tick(&sample(1000, 4140));
+                let (warn, stop) = if fast { (4400, 4430) } else { (4385, 4420) };
+                assert_eq!((e.eff.setpoint, e.eff.warn, e.eff.stop, e.eff.volt_max, e.eff.hard_red),
+                    (4440, warn, stop, 4445, 4450));
+                for ms in [2000, 3000, 4000] {
+                    e.step_tick(&sample(ms, 4140 + (ms / 1000) as i64));
+                }
+                let high = e.target_ma();
+                assert!(high >= 2500, "must establish high current, got {high}");
+                let out = e.step_tick(&sample(5000, 4432));
+                assert!(e.is_engaged());
+                assert!(e.target_ma() < high, "{high} -> {}", e.target_ma());
+                assert_eq!(out.hw.hooks.ladder, LadderMode::Off);
+                assert!(out.sleep_ms <= 200);
+            }
+        }
+    }
+}
+
+#[test]
+fn pjx_pps_break_releases_before_protocol_switch_and_debounces_unplug() {
+    use crate::control::{ControlOut, TickEvent};
+    for (prior, fault) in [
+        ((4104, 2440, 8207), (3901, 1573, 7496)),
+        ((4246, 4216, 8544), (3783, 633, 7441)),
+    ] {
+        let mut e = pjx_break_engine();
+        e.step_tick(&pjx_sample(1000, prior));
+        let out = e.step_tick(&pjx_sample(2015, fault));
+        assert!(
+            matches!(out.hw.control, ControlOut::Released { .. }),
+            "{:?}",
+            out.hw
+        );
+        assert_eq!(e.phase_name(), "pps_interrupted");
+        assert_eq!(e.target_ma(), 0);
+        assert!(!out.hw.chg_disable && !out.hw.hooks.any_kernel_hook());
+        assert!(out
+            .events
+            .iter()
+            .any(|ev| matches!(ev, TickEvent::Csv(row) if row.note == "PPS_INTERRUPTED")));
+        for (t, ct) in [
+            (3000, 0),
+            (3852, 8),
+            (5000, 2),
+            (8000, 8),
+            (9000, 0),
+            (11000, 0),
+            (12000, 0),
+        ] {
+            let mut obs = pjx_sample(t, prior);
+            obs.usb_online = Some(ct != 0);
+            obs.batt.as_mut().unwrap().wired_online = i64::from(ct != 0);
+            obs.batt.as_mut().unwrap().charge_type = ct;
+            let out = e.step_tick(&obs);
+            assert_eq!(out.exit_code, (t == 12000).then_some(0));
+            assert!(!e.is_engaged() && !out.hw.hooks.any_kernel_hook());
+            assert!(!out
+                .events
+                .iter()
+                .any(|ev| matches!(ev, TickEvent::TimerReset(_) | TickEvent::RearmGauge(_))));
+        }
+    }
+}
+
+#[test]
+fn pjx_pps_break_requires_correlated_fresh_measurements() {
+    for (ms, sample) in [
+        (2000, (4246, 4216, 7441)),
+        (2000, (3783, 633, 8544)),
+        (2000, (4246, 633, 7441)),
+        (2000, (3783, 4216, 7441)),
+        (6000, (3783, 633, 7441)),
+        (2000, (3783, 633, 0)),
+    ] {
+        let mut e = pjx_break_engine();
+        e.step_tick(&pjx_sample(1000, (4246, 4216, 8544)));
+        e.step_tick(&pjx_sample(ms, sample));
+        assert_ne!(e.phase_name(), "pps_interrupted");
+    }
+}
+
+#[test]
+fn pjx_pps_break_reconciles_forces_and_restores_on_unplug() {
+    let (base, env) = make_temp_env("pjx_break");
+    let mut ctl = Controller::new(env.clone());
+    ctl.engine = pjx_break_engine();
+    let node = |name: &str| {
+        fs::read_to_string(env.vot_dir.join(name))
+            .unwrap()
+            .trim()
+            .to_owned()
+    };
+    let mut obs = pjx_sample(1000, (4246, 4216, 8544));
+    let out = ctl.engine.step_tick(&obs);
+    ctl.apply_tick_output(out);
+    assert_eq!(node("PPS_CURR/force_active"), "1");
+    let out = ctl.engine.step_tick(&pjx_sample(2000, (3783, 633, 7441)));
+    ctl.apply_tick_output(out);
+    for name in [
+        "PPS_CURR",
+        "COOL_DOWN",
+        "FV_MAX",
+        "GAUGE_UPDATE",
+        "CHG_DISABLE",
+    ] {
+        assert_eq!(node(&format!("{name}/force_active")), "0", "{name}");
+    }
+    assert_eq!(node("PPS_DISABLE/force_active"), "1");
+    assert_eq!(node("PPS_DISABLE/force_val"), "1");
+    assert_eq!(ctl.engine.cfg.pps_enable, 1);
+    // A driver reset can clear the disable vote without changing our config.
+    for field in ["force_active", "force_val"] {
+        fs::write(env.vot_dir.join("PPS_DISABLE").join(field), "0").unwrap();
+        obs.now_ms += 1200;
+        let out = ctl.engine.step_tick(&obs);
+        ctl.apply_tick_output(out);
+        assert_eq!(node("PPS_DISABLE/force_active"), "1");
+        assert_eq!(node("PPS_DISABLE/force_val"), "1");
+        assert_eq!(node("PPS_CURR/force_active"), "0");
+    }
+    obs.usb_online = Some(false);
+    obs.batt.as_mut().unwrap().wired_online = 0;
+    for t in [4000, 7000] {
+        obs.now_ms = t;
+        let out = ctl.engine.step_tick(&obs);
+        ctl.apply_tick_output(out);
+        assert_eq!(
+            node("PPS_DISABLE/force_active"),
+            if t == 4000 { "1" } else { "0" }
+        );
+    }
+    drop(ctl);
+    fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
+fn pjx_pps_break_snapshot_respects_export_privacy() {
+    let (base, env) = make_temp_env("pjx_break_bundle");
+    fs::write(
+        env.log_dir.join("pps_interrupted.txt"),
+        "[1.000] oplus_pps: first_fault
+[2.000] wlan0 SSID_PRIVATE
+[3.000] androidboot.serialno=SECRET oplus_pps
+",
+    )
+    .unwrap();
+    for include in [false, true] {
+        let report = crate::bundle::export_diag_bundle(&env, None, include).unwrap();
+        let zip = fs::read(report.path).unwrap();
+        let raw = String::from_utf8_lossy(&zip);
+        assert_eq!(raw.contains("pps_interrupted.txt"), include);
+        assert_eq!(raw.contains("first_fault"), include);
+        assert!(!raw.contains("SSID_PRIVATE") && !raw.contains("serialno=SECRET"));
+    }
+    fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
+fn pjx_pps_break_scope_and_unsupported_disable() {
+    for mode in ["other", "missing", "only_pps", "five_volts", "switch"] {
+        let mut e = pjx_break_engine();
+        let mut fault = pjx_sample(2000, (3783, 633, 7441));
+        match mode {
+            "other" => e.policy.model = "PJZ110".into(),
+            "missing" => e.caps.has_pps_disable = false,
+            "only_pps" => {
+                e.cfg.ufcs_enable = 0;
+                e.cfg.vooc_enable = 0;
+            }
+            "five_volts" => fault.batt.as_mut().unwrap().wired_vbus_mv = 4983,
+            "switch" => fault.batt.as_mut().unwrap().charge_type = 6,
+            _ => unreachable!(),
+        }
+        e.step_tick(&pjx_sample(1000, (4246, 4216, 8544)));
+        let out = e.step_tick(&fault);
+        assert!(!out.hw.suspend_pps, "{mode}");
+        assert_eq!(
+            e.phase_name() == "pps_interrupted",
+            matches!(mode, "missing" | "only_pps"),
+            "{mode}"
+        );
+    }
+}
+
+#[test]
+fn pjx_pps_break_survives_missing_samples_and_hot_reload() {
+    use crate::control::TickEvent;
+    let mut e = pjx_break_engine();
+    e.step_tick(&pjx_sample(1000, (4246, 4216, 8544)));
+    let fault = e.step_tick(&pjx_sample(2000, (3783, 633, 7441)));
+    assert_eq!(
+        fault
+            .events
+            .iter()
+            .filter(|ev| matches!(ev, TickEvent::CapturePpsInterruption))
+            .count(),
+        1
+    );
+    e.apply_config_update(e.cfg.clone(), e.policy.clone(), 2500, true);
+    for (now_ms, usb_online) in [
+        (3000, Some(false)),
+        (4000, None),
+        (5000, None),
+        (6000, None),
+        (7000, Some(false)),
+        (9999, Some(false)),
+        (10000, Some(false)),
+    ] {
+        let out = e.step_tick(&TickObs {
+            now_ms,
+            usb_online,
+            batt: None,
+            ..Default::default()
+        });
+        assert_eq!(out.exit_code, (now_ms == 10000).then_some(0));
+        assert_eq!(out.hw.suspend_pps, now_ms < 10000);
+        assert!(!out
+            .events
+            .iter()
+            .any(|ev| matches!(ev, TickEvent::CapturePpsInterruption)));
+    }
+}
+
+#[test]
+fn pjx_install_before_activation_does_not_persist_stock_3a() {
+    let (base, env) = make_temp_env("pjx_install");
+    fs::write(env.vot_dir.join("PPS_CURR/status"), "PPS_CURR: MAX_VOTER: en=1, v=3000\n").unwrap();
+    assert_eq!(crate::install_policy(&env).pps_cap_max, BusMa(3000));
+    fs::write(env.device_model_cache_file(), "PJX110\n").unwrap();
+    let policy = crate::install_policy(&env);
+    assert!(conf_write_default_for_policy(&env, &policy, false));
+    let (cfg, live) = load_config_and_policy(&env);
+    assert_eq!(live.pps_cap_max, BusMa(3000));
+    assert_eq!(cfg.pps_cap_max, 5000);
+    assert_eq!(check_conf_file(&env).0, 0);
+    fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
+fn pjx_turbo_cannot_change_while_connected_or_usb_unknown() {
+    let (base, env) = make_temp_env("pjx_switch");
+    fs::write(env.device_model_cache_file(), "PJX110\n").unwrap();
+    assert!(conf_write_default(&env, false));
+    let off = ["set_conf".into(), "PPS_FAST_RAMP=0".into(), "PPS_HOLD_W=0".into(), "PPS_SOC_CV_ONLY=0".into()];
+    for usb in ["1", "unknown"] {
+        fs::write(&env.usb_online_file, usb).unwrap();
+        assert_ne!(dispatch_webui(&env, &off).0, 0);
+        assert_eq!(load_config_and_policy(&env).0.pps_hold_w, 55);
+    }
+    fs::write(&env.usb_online_file, "0").unwrap();
+    assert_ne!(dispatch_webui(&env, &off).0, 0, "battery still reports wired power");
+    fs::write(env.batt_dir.join("battery_log_content"), ",320,320,4290,4280,0,78,78,0,0,0,0,0,78,0,4540,0,0,1,98,3800,5900\n").unwrap();
+    assert_eq!(dispatch_webui(&env, &off).0, 0);
+    let cfg = load_config_and_policy(&env).0;
+    assert_eq!((cfg.pps_enable, cfg.pps_hold_w, cfg.pps_fast_ramp, cfg.pps_soc_cv_only), (1, 0, 0, 0));
+    fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
+fn pjx_pps_steady_taper_ignores_small_load_but_brakes_on_rise() {
+    let mut e = pjx_break_engine();
+    e.step_tick(&pjx_sample(1000, (4290, 4100, 9300)));
+    let mut g = GaugeTracker::default();
+    g.update_sample(CellMv(4430), CellMa(4100), CellSeries::S2, true, 1000);
+    g.update_sample(CellMv(4431), CellMa(4080), CellSeries::S2, true, 2000);
+    let input = RegInput {
+        cfg: &e.cfg, eff: &e.eff, gauge: &g, proto: FastProto::Pps,
+        series: CellSeries::S2, vbat: CellMv(4431), vbus_mv: 9400,
+        ibat_ibus: BusMa(4080), soc: 87, discharging: false, v_high_ok: true,
+        cv_only: false, cap: BusMa(5000), tfg_protect: None, thermal_ceil: BusMa(5000),
+        pps_env: Some(BusMa(4180)), kernel_safety: None, dt_ms: 200, target: BusMa(4200),
+        last_written: BusMa(4200), cool_mode: false, fast_ramp_allowed: true,
+    };
+    let step = |inp: RegInput<'_>| {
+        let mut pid = PidState { last_ms: 2000, ..PidState::default() };
+        pid.step(&inp).target_current.0
+    };
+    assert_eq!(step(input), 4200);
+    let unchanged = GaugeTracker { fresh: false, ..g.clone() };
+    assert_eq!(step(RegInput { gauge: &unchanged, ..input }), 4200);
+    let rising = GaugeTracker { dv_mv: 4, ..g.clone() };
+    let stale = GaugeTracker { stale: true, ..g.clone() };
+    let slow = GaugeTracker { slow_mode: true, ..g.clone() };
+    let unseen = GaugeTracker { seen_fresh: false, ..g.clone() };
+    for blocked in [
+        RegInput { gauge: &rising, ..input },
+        RegInput { gauge: &stale, ..input },
+        RegInput { gauge: &slow, ..input },
+        RegInput { gauge: &unseen, ..input },
+        RegInput { vbat: CellMv(4435), ..input },
+        RegInput { soc: 90, ..input },
+        RegInput { soc: 74, ..input },
+        RegInput { fast_ramp_allowed: false, ..input },
+        RegInput { cv_only: true, ..input },
+        RegInput { cool_mode: true, ..input },
+        RegInput { discharging: true, ..input },
+        RegInput { v_high_ok: false, ..input },
+        RegInput { vbus_mv: 9700, ..input },
+        RegInput { ibat_ibus: BusMa(3900), ..input },
+        RegInput { pps_env: Some(BusMa(3900)), ..input },
+    ] {
+        assert!(step(blocked) <= 4180, "{blocked:?}");
+    }
+    assert_eq!(step(RegInput { kernel_safety: Some(BusMa(2500)), ..input }), 2500);
+    assert_eq!(step(RegInput { thermal_ceil: BusMa(3000), ..input }), 3000);
+    assert_eq!(step(RegInput { tfg_protect: Some(BusMa(2400)), ..input }), 2400);
+    assert_eq!(step(RegInput { cap: BusMa(2800), ..input }), 2800);
+    let mut held = PidState::default();
+    assert_eq!(held.step(&input).target_current, input.target);
+    let mut aged = g.clone();
+    aged.update_sample(CellMv(4431), CellMa(4080), CellSeries::S2, true, 4500);
+    assert!(aged.stale);
+    assert!(held.step(&RegInput { gauge: &aged, ..input }).target_current.0 <= 4180);
+}

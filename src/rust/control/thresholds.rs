@@ -25,6 +25,8 @@ pub struct EffThresholds {
     pub setpoint: i64,
     pub warn: i64,
     pub stop: i64,
+    pub guard_warn: i64,
+    pub guard_stop: i64,
     pub volt_max: i64,
     pub hard_red: i64,
     pub vbat_cv_only: i64,
@@ -51,6 +53,9 @@ impl EffThresholds {
         let warn = if self.warn - delta < 4200 { 4200 } else { self.warn - delta };
         let stop_raw = self.stop - delta;
         let stop = if stop_raw <= warn { warn + 1 } else { stop_raw };
+        let guard_warn = if self.guard_warn - delta < 4200 { 4200 } else { self.guard_warn - delta };
+        let guard_stop_raw = self.guard_stop - delta;
+        let guard_stop = if guard_stop_raw <= guard_warn { guard_warn + 1 } else { guard_stop_raw };
         let vmax = if self.volt_max - delta < sp { sp } else { self.volt_max - delta };
         let hred_raw = self.hard_red - delta;
         let hred = if hred_raw <= vmax { vmax + 1 } else { hred_raw };
@@ -59,6 +64,8 @@ impl EffThresholds {
             setpoint: sp,
             warn,
             stop,
+            guard_warn,
+            guard_stop,
             volt_max: vmax,
             hard_red: hred,
             vbat_cv_only: vcv,
@@ -106,6 +113,8 @@ pub fn compute_eff_thresholds_full(
         setpoint: sp,
         warn,
         stop,
+        guard_warn: warn,
+        guard_stop: stop,
         volt_max: vmax,
         hard_red: hred,
         vbat_cv_only: vcv,

@@ -20,7 +20,8 @@ use crate::webui::{
 
 const MAX_LOG_BYTES: usize = 512 * 1024;
 const MAX_RECENT_CSVS: usize = 3;
-const MAX_DMESG_LINES: usize = 400;
+// Multiple protocol switches can fill 400 filtered lines in under 30 s.
+const MAX_DMESG_LINES: usize = 2_000;
 
 /// Standard IEEE 802.3 CRC-32 (`0xEDB88320` reflected polynomial).
 pub fn crc32_ieee(data: &[u8]) -> u32 {
@@ -202,6 +203,18 @@ fn read_dmesg_charging(max_lines: usize) -> (String, usize) {
     filter_dmesg_charging_lines(&raw, max_lines)
 }
 
+// Called once after releasing hardware. Keep only the latest interrupted session.
+const PPS_SNAPSHOT: &str = "pps_interrupted.txt";
+
+pub fn capture_pps_interruption(env: &SysEnv) {
+    let path = env.log_dir.join(PPS_SNAPSHOT);
+    let (lines, n) = read_dmesg_charging(MAX_DMESG_LINES);
+    if n == 0 || crate::sys::write_atomic(&path, &lines, 0o600, false).is_err() {
+        // A stale snapshot must not be mistaken for this fault.
+        let _ = fs::remove_file(path);
+    }
+}
+
 fn read_tail_capped(path: &Path, max_bytes: usize) -> Option<Vec<u8>> {
     let data = fs::read(path).ok()?;
     if data.len() <= max_bytes {
@@ -322,6 +335,12 @@ pub fn export_diag_bundle(
 
     let mut dmesg_lines = 0usize;
     if include_dmesg {
+        if let Some(raw) = read_tail_capped(&env.log_dir.join(PPS_SNAPSHOT), MAX_LOG_BYTES) {
+            let (txt, count) = filter_dmesg_charging_lines(&String::from_utf8_lossy(&raw), MAX_DMESG_LINES);
+            if count > 0 {
+                payload.push((PPS_SNAPSHOT.into(), txt.into_bytes()));
+            }
+        }
         let (dm_txt, n) = read_dmesg_charging(MAX_DMESG_LINES);
         if n > 0 {
             dmesg_lines = n;

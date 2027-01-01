@@ -47,6 +47,16 @@ fn usage_text() -> String {
     )
 }
 
+fn install_policy(env: &SysEnv) -> DevicePolicy {
+    let mut policy = DevicePolicy::resolve(env, 0);
+    // init-conf runs before PPS55 activation. Only seed the new file here:
+    // run/service still require the verified 5 A voter, and saved caps win on reload.
+    if policy.model == "PJX110" && policy.pps_cap_max.0 == 3000 {
+        policy.pps_cap_max = units::BusMa(pjx::PPS_MAX_MA);
+    }
+    policy
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     let sub = args.get(1).map(|s| s.as_str()).unwrap_or("");
@@ -108,7 +118,7 @@ fn main() -> ExitCode {
             }
         },
         "init-conf" => {
-            let policy = DevicePolicy::resolve(&env, 0);
+            let policy = install_policy(&env);
             if conf_write_default_for_policy(&env, &policy, false) {
                 println!(
                     "init-conf ok: model={} series={} profile={} fv={}mV",

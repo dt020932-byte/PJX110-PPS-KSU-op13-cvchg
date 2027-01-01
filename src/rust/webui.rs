@@ -494,7 +494,7 @@ pub fn cmd_status(env: &SysEnv) -> String {
                         "engaged".into()
                     }
                 }
-                "hard_red" | "emerg" | "bus_drop" | "terminated" | "unsupported" | "no_cap" => {
+                "hard_red" | "emerg" | "bus_drop" | "pps_interrupted" | "terminated" | "unsupported" | "no_cap" => {
                     st_phase.clone()
                 }
                 _ => {
@@ -929,6 +929,7 @@ pub fn cmd_set_conf(env: &SysEnv, args: &[String]) -> (i32, String) {
     let old_ufcs = cfg.ufcs_enable;
     let old_vooc = cfg.vooc_enable;
     let old_pps = cfg.pps_enable;
+    let old_turbo = (cfg.pps_fast_ramp, cfg.pps_hold_w, cfg.pps_soc_cv_only);
     let old_svooc_cv = cfg.svooc_cv_enable;
     let old_svooc_cap = cfg.svooc_cap_max;
     let old_bypass_buck = cfg.bypass_force_buck;
@@ -949,6 +950,15 @@ pub fn cmd_set_conf(env: &SysEnv, args: &[String]) -> (i32, String) {
 
     if let Err(e) = cfg.validate_for(&policy) {
         return (1, err_out(e.code, Some(&e.detail)));
+    }
+
+    // Status can go stale while the WebUI waits for the configuration lock.
+    if policy.model == "PJX110"
+        && old_turbo != (cfg.pps_fast_ramp, cfg.pps_hold_w, cfg.pps_soc_cv_only)
+        && (!crate::pjx::Runtime::new(env).unplugged()
+            || !read_battery_log(env).is_some_and(|b| b.wired_online == 0))
+    {
+        return (1, err_out("unplug_required", None));
     }
 
     if !conf_update_keys(env, args, true) {

@@ -680,7 +680,9 @@ impl PidState {
             && target < inp.ibat_ibus.0 + 220
             && (!g.slow_mode || vbat < eff.warn);
 
+        let pps_wait_current = self.pps_hold.wait_for_current(inp);
         if error > 0
+            && !pps_wait_current
             && !self.freeze_raise
             && !vbus_hold_raise
             && inp.v_high_ok
@@ -705,7 +707,8 @@ impl PidState {
         let deriv = (error - self.last_error) * 10_000 / deriv_dt;
         self.last_error = error;
 
-        let slope_brake = g.fresh && g.dv_mv >= SLOPE_BRAKE_DV_MV && vbat + g.dv_mv >= eff.warn;
+        let slope_brake =
+            g.fresh && g.dv_mv >= SLOPE_BRAKE_DV_MV && vbat + g.dv_mv >= eff.guard_warn;
         let suppress_neg_d = !self.ir_drop_hold
             && !inp.cool_mode
             && !self.dcir.high_r_mode
@@ -720,12 +723,13 @@ impl PidState {
         }
         if vbat < eff.setpoint
             && adjust < 0
-            && (vbat < eff.stop || !g.fresh || g.dv_mv < 8 || vbat + g.dv_mv < eff.setpoint)
+            && (vbat < eff.guard_stop || !g.fresh || g.dv_mv < 8 || vbat + g.dv_mv < eff.setpoint)
         {
             adjust = 0;
         }
         if adjust > 0 {
-            let blocked = !inp.v_high_ok
+            let blocked = pps_wait_current
+                || !inp.v_high_ok
                 || vbat >= eff.setpoint - CV_DEADBAND_MV
                 || vbat >= eff.stop
                 || (g.stale && !pps_db)
@@ -752,6 +756,24 @@ impl PidState {
                     adjust,
                     wants_write: true,
                     force_write: false,
+                },
+                false,
+            );
+        }
+
+        if adjust >= 0 && !self.freeze_raise && !self.ir_drop_hold
+            && !self.hw_trip.is_armed() && !self.dcir.high_r_mode
+            && self.ratchet.cap.is_none() && !vbus_near_warn
+            && PpsHoldGuard::steady_taper_hold(inp)
+        {
+            self.pps_floor.clear();
+            return (
+                StageACandidate {
+                    kind: CandidateKind::PpsHold,
+                    target: inp.target,
+                    adjust: 0,
+                    wants_write: inp.last_written.0 < 0,
+                    force_write: inp.last_written.0 < 0,
                 },
                 false,
             );

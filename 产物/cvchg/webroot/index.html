@@ -15,48 +15,14 @@
   </style>
   <script>try{var _t=localStorage.getItem("cvchg_theme");if(_t==="dark"||_t==="light")document.documentElement.setAttribute("data-theme",_t);}catch(e){}</script>
   <link rel="stylesheet" href="https://mui.kernelsu.org/internal/insets.css">
-  <link rel="stylesheet" href="style.css?v=108">
+  <link rel="stylesheet" href="style.css?v=109">
 </head>
 <body>
   <div class="busybar" id="busyBar" hidden><span></span></div>
 
   <div class="app">
-    <!-- 顶部悬浮极简动作条（全三页常驻；参数修改后在刷新右侧丝滑弹入液态玻璃撤销/应用胶囊） -->
     <div class="top-actions" id="topActions">
       <div class="top-badge" id="topBadge">VoltFlow</div>
-      <div class="top-btn-group" id="topBtnGroup">
-        <div class="top-icon-pair">
-          <button class="coui-icon-btn" id="themeBtn" type="button" aria-label="切换主题" title="切换亮色/暗色">
-            <svg class="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-              <circle cx="12" cy="12" r="4"></circle>
-              <path d="M12 2.5v2m0 15v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2.5 12h2m15 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"></path>
-            </svg>
-            <svg class="ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M20.5 13.2A8.5 8.5 0 1 1 10.8 3.5a6.8 6.8 0 0 0 9.7 9.7z"></path>
-            </svg>
-          </button>
-          <button class="coui-icon-btn refresh-btn" id="refreshBtn" type="button" aria-label="刷新状态" title="刷新状态">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M20 12a8 8 0 1 1-2.34-5.66"></path>
-              <polyline points="20 4 20 9.5 14.5 9.5"></polyline>
-            </svg>
-          </button>
-        </div>
-        <div class="top-save-group" id="topSaveGroup" aria-hidden="true">
-          <button class="coui-icon-btn coui-discard-btn" id="discardBtn" type="button" tabindex="-1" aria-label="撤销未保存修改" title="撤销修改" disabled>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 14L4 9l5-5"></path>
-              <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path>
-            </svg>
-          </button>
-          <button class="coui-save-pill" id="saveConfBtn" type="button" tabindex="-1" disabled>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="5 12.5 10 17.5 19 7.5"></polyline>
-            </svg>
-            <span>应用</span>
-          </button>
-        </div>
-      </div>
     </div>
 
     <!-- 全屏原地交叉淡入淡出页面容器 -->
@@ -64,7 +30,17 @@
 
       <!-- TAB 0: 首页总览 -->
       <section class="tab-panel active" id="tab-overview" role="tabpanel" aria-labelledby="dock-tab-0">
-        <h1 class="page-title">VoltFlow · 充电总览</h1>
+        <h1 class="page-title">充电总览</h1>
+
+        <section class="coui-card vfPreset" aria-label="PPS 充电设置">
+          <div class="vfPresetHead">
+            <div>
+              <strong id="vfLabel">极速</strong><span id="vfState" role="status" data-mode="unknown">读取中</span>
+              <p id="vfHint">正在读取 PPS 设置</p>
+            </div>
+            <button type="button" class="coui-switch-btn" role="switch" id="vfApply" aria-checked="false" aria-labelledby="vfLabel" aria-describedby="vfHint" disabled><span class="coui-switch-thumb"></span></button>
+          </div>
+        </section>
 
         <div class="notices" id="notices" aria-live="polite"></div>
 
@@ -159,7 +135,6 @@
         <div class="section-head">
           <span class="section-label">充电会话曲线</span>
           <div class="head-btns">
-            <button class="coui-text-btn danger" id="deleteCsvBtn" type="button">删除</button>
             <button class="coui-text-btn" id="exportCsvBtn" type="button">导出到 Download</button>
           </div>
         </div>
@@ -198,438 +173,11 @@
           </div>
         </section>
 
-        <!-- 服务与安全运维（COUI 列表菜单风格） -->
-        <div class="section-head">
-          <span class="section-label">服务与安全运维</span>
-          <span class="section-note" id="svcSummary">服务状态检测中…</span>
-        </div>
-        <section class="coui-card list-card ops-list-card">
-          <button type="button" class="menu-row" id="restartSvcBtn">
-            <span class="menu-ico ico-blue">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
-                <polyline points="21 3 21 9 15 9"></polyline>
-              </svg>
-            </span>
-            <span class="menu-text">
-              <span class="menu-label">重启控制服务</span>
-            </span>
-            <span class="menu-meta">热重启</span>
-            <span class="menu-chevron">›</span>
-          </button>
-          <div class="list-sep"></div>
-          <button type="button" class="menu-row" id="stopClearBtn">
-            <span class="menu-ico ico-red">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 2.5v9"></path>
-                <path d="M6.4 5.8a8.5 8.5 0 1 0 11.2 0"></path>
-              </svg>
-            </span>
-            <span class="menu-text">
-              <span class="menu-label">停用并释放节点</span>
-            </span>
-            <span class="menu-meta">交还原厂</span>
-            <span class="menu-chevron">›</span>
-          </button>
-          <div class="list-sep"></div>
-          <button type="button" class="menu-row" id="clearNodesBtn">
-            <span class="menu-ico ico-amber">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M3 6h18"></path>
-                <path d="M8 6V4h8v2"></path>
-                <path d="M6 6l1 14h10l1-14"></path>
-              </svg>
-            </span>
-            <span class="menu-text">
-              <span class="menu-label">仅清强控节点/MMI</span>
-              <span class="menu-sub" id="clearNodesHint" hidden>充电中请先停止接管</span>
-            </span>
-            <span class="menu-meta">释放覆盖</span>
-            <span class="menu-chevron">›</span>
-          </button>
-          <div class="list-sep"></div>
-          <button type="button" class="menu-row" id="resetConfBtn">
-            <span class="menu-ico ico-muted">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="1 4 1 10 7 10"></polyline>
-                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
-              </svg>
-            </span>
-            <span class="menu-text">
-              <span class="menu-label">恢复默认配置</span>
-            </span>
-            <span class="menu-meta">出厂预设</span>
-            <span class="menu-chevron">›</span>
-          </button>
-        </section>
       </section>
 
-      <!-- TAB 1: 参数调优 -->
-      <section class="tab-panel" id="tab-tuning" role="tabpanel" aria-labelledby="dock-tab-1" aria-hidden="true" inert>
-        <h1 class="page-title">参数调优</h1>
-
-        <div class="notices" id="tuningNotices" aria-live="polite"></div>
-
-        <section class="coui-card vfPreset">
-          <div class="vfPresetHead"><strong>PPS 性能档</strong><span id="vfState" role="status" data-mode="unknown">未确认</span></div>
-          <p>可切换一组 PPS 参数：快速爬升、5000 mA 上限、55 W 稳功率与 90% 恒压门限。新装默认关闭。功率读数来自电池包侧，不代表充电器输入功率。</p>
-          <button type="button" id="vfApply" aria-describedby="vfHint" disabled>暂不可切换</button>
-          <p id="vfHint" role="status">等待有效配置，暂不可切换</p>
-        </section>
-        <div class="section-label">快充协议</div>
-        <section class="coui-card list-card">
-          <div class="switch-row">
-            <div class="switch-text">
-              <div class="switch-title-line">
-                <span class="switch-title">UFCS 协议</span>
-                <span class="mini-tag gray" id="ufcsNodePill">—</span>
-              </div>
-              <div class="switch-desc" id="ufcsDesc">控制 UFCS 协议开关</div>
-            </div>
-            <button class="coui-switch-btn on" id="ufcsSwitch" type="button" role="switch" aria-checked="true"><span class="coui-switch-thumb"></span></button>
-          </div>
-          <div class="list-sep"></div>
-          <div class="switch-row">
-            <div class="switch-text">
-              <div class="switch-title-line">
-                <span class="switch-title">SVOOC 协议</span>
-                <span class="mini-tag gray" id="voocNodePill">—</span>
-              </div>
-              <div class="switch-desc" id="voocDesc">开启后默认启用 SVOOC 充电加速（AP 去阶梯恒压 / ADSP 温控与 49.5°C 温区）</div>
-            </div>
-            <button class="coui-switch-btn on" id="voocSwitch" type="button" role="switch" aria-checked="true"><span class="coui-switch-thumb"></span></button>
-          </div>
-          <div class="list-sep"></div>
-          <div class="switch-row">
-            <div class="switch-text">
-              <div class="switch-title-line">
-                <span class="switch-title">PPS 协议</span>
-                <span class="mini-tag gray" id="ppsNodePill">—</span>
-              </div>
-              <div class="switch-desc" id="ppsDesc">控制 PPS 协议开关</div>
-            </div>
-            <button class="coui-switch-btn on" id="ppsSwitch" type="button" role="switch" aria-checked="true"><span class="coui-switch-thumb"></span></button>
-          </div>
-          <div class="list-sep"></div>
-          <div class="switch-row">
-            <div class="switch-text">
-              <div class="switch-title-line"><span class="switch-title" id="ppsFastRampTitle">PPS 快速爬升（测试）</span></div>
-              <div class="switch-desc" id="ppsFastRampDesc">电量 10%–59%、电池温度 22°C 至不足 38°C 时，根据电流反馈将升流间隔最短缩至 1 秒。可能增加发热。</div>
-            </div>
-            <button class="coui-switch-btn" id="ppsFastRampSwitch" type="button" role="switch" aria-checked="false" aria-labelledby="ppsFastRampTitle" aria-describedby="ppsFastRampDesc"><span class="coui-switch-thumb"></span></button>
-          </div>
-        </section>
-
-        <div class="section-label">温控与高温保护</div>
-        <section class="coui-card list-card">
-          <label class="field-row" for="inThermalTarget">
-            <span class="field-text"><span class="field-title">目标平衡温度</span><span class="field-sub" id="thermalTargetSub">30 – 49.5 °C · PI 闭环稳态目标</span></span>
-            <span class="field-input"><input id="inThermalTarget" type="number" inputmode="decimal" step="0.5" min="30" max="49.5"><em>°C</em></span>
-          </label>
-          <div class="list-sep"></div>
-          <label class="field-row" for="inThermalFloor">
-            <span class="field-text"><span class="field-title">温控最低电流</span><span class="field-sub">300 – 2000 mA</span></span>
-            <span class="field-input"><input id="inThermalFloor" type="number" inputmode="numeric" step="10" min="300" max="2000"><em>mA</em></span>
-          </label>
-          <div class="list-sep"></div>
-          <label class="field-row" for="inEngageMaxTemp">
-            <span class="field-text"><span class="field-title">高温退回 MAX_TEMP</span><span class="field-sub" id="engageMaxTempSub">35 – 49.5 °C · 达到即交还原厂</span></span>
-            <span class="field-input"><input id="inEngageMaxTemp" type="number" inputmode="decimal" step="0.5" min="35" max="49.5"><em>°C</em></span>
-          </label>
-          <div class="list-sep"></div>
-          <label class="field-row" for="inEngageResumeTemp">
-            <span class="field-text"><span class="field-title">降温恢复 RESUME_TEMP</span><span class="field-sub" id="engageResumeTempSub">30 – 49.4 °C · 须低于退回阈值</span></span>
-            <span class="field-input"><input id="inEngageResumeTemp" type="number" inputmode="decimal" step="0.1" min="30" max="49.4"><em>°C</em></span>
-          </label>
-        </section>
-
-        <div class="section-label">电流封顶、CV_ONLY 与重接管</div>
-        <section class="coui-card list-card">
-          <label class="field-row" for="inCapMax">
-            <span class="field-text"><span class="field-title">UFCS 封顶 UFCS_CAP_MAX</span><span class="field-sub" id="ufcsCapMaxSub">500 – 13700 mA</span></span>
-            <span class="field-input"><input id="inCapMax" type="number" inputmode="numeric" step="100" min="500" max="13700"><em>mA</em></span>
-          </label>
-          <div class="list-sep"></div>
-          <label class="field-row" for="inPpsCapMax">
-            <span class="field-text"><span class="field-title">PPS 封顶 PPS_CAP_MAX</span><span class="field-sub" id="ppsCapMaxSub">PJX110 · 500 – 5000 mA</span></span>
-            <span class="field-input"><input id="inPpsCapMax" type="number" inputmode="numeric" step="100" min="500" max="5000"><em>mA</em></span>
-          </label>
-          <div class="list-sep"></div>
-          <label class="field-row" for="inPpsHoldW">
-            <span class="field-text"><span class="field-title">PPS 稳功率（测试）</span><span class="field-sub">0 关闭，30–55 W。限制总线输入请求。短暂降档后最多加快恢复至 90% 前，受 PPS 恒压电量门限和温压保护限制。</span></span>
-            <span class="field-input"><input id="inPpsHoldW" type="number" inputmode="numeric" step="1" min="0" max="55"><em>W</em></span>
-          </label>
-          <div class="list-sep"></div>
-          <label class="field-row" for="inSvoocCapMax">
-            <span class="field-text"><span class="field-title">SVOOC 封顶 SVOOC_CAP_MAX</span><span class="field-sub" id="svoocCapMaxSub">500 – 12700 mA（100mA 步进）</span></span>
-            <span class="field-input"><input id="inSvoocCapMax" type="number" inputmode="numeric" step="100" min="500" max="12700"><em>mA</em></span>
-          </label>
-          <div class="list-sep"></div>
-          <label class="field-row" for="inPpsSocCv">
-            <span class="field-text"><span class="field-title">PPS 恒压电量门限</span><span class="field-sub">0 跟随通用设置，1–90% 仅对 PPS 生效。电压保护优先。</span></span>
-            <span class="field-input"><input id="inPpsSocCv" type="number" inputmode="numeric" step="1" min="0" max="90"><em>%</em></span>
-          </label>
-          <div class="list-sep"></div>
-          <label class="field-row" for="inSocCv">
-            <span class="field-text"><span class="field-title">通用 CV 电量门限</span><span class="field-sub">0 – 100%，默认 85%。PPS 可单独设置。</span></span>
-            <span class="field-input"><input id="inSocCv" type="number" inputmode="numeric" step="1" min="0" max="100"><em>%</em></span>
-          </label>
-          <div class="list-sep"></div>
-          <label class="field-row" for="inVbatCv">
-            <span class="field-text"><span class="field-title">CV 电压门限 VBAT_CV</span><span class="field-sub">4000 – 4600 mV</span></span>
-            <span class="field-input"><input id="inVbatCv" type="number" inputmode="numeric" step="5" min="4000" max="4600"><em>mV</em></span>
-          </label>
-          <div class="list-sep"></div>
-          <label class="field-row" for="inMaxReengage">
-            <span class="field-text"><span class="field-title">掉 5V 重接管次数</span><span class="field-sub">0 – 10 次</span></span>
-            <span class="field-input"><input id="inMaxReengage" type="number" inputmode="numeric" step="1" min="0" max="10"><em>次</em></span>
-          </label>
-          <div class="list-sep"></div>
-          <div class="switch-row" style="flex-direction:column;align-items:stretch;gap:10px;">
-            <div class="switch-text">
-              <div class="switch-title-line">
-                <span class="switch-title">电池串联拓扑 CELL_SERIES</span>
-                <span class="mini-tag gray" id="cellSeriesPill">—</span>
-              </div>
-              <div class="switch-desc">默认按机型 Profile / 设备树自动探测；仅当未收录机型误判 1S/2S 时手动指定</div>
-            </div>
-            <div class="log-filters" id="cellSeriesGroup" role="radiogroup" aria-label="电池串联拓扑" style="margin-bottom:0;">
-              <button class="chip-btn active" type="button" data-cell-series="0" role="radio" aria-checked="true">自动探测</button>
-              <button class="chip-btn" type="button" data-cell-series="1" role="radio" aria-checked="false">1S 单电芯</button>
-              <button class="chip-btn" type="button" data-cell-series="2" role="radio" aria-checked="false">2S 双电芯</button>
-            </div>
-          </div>
-        </section>
-
-        <div class="section-label">增强策略</div>
-        <section class="coui-card list-card">
-          <div class="switch-row">
-            <div class="switch-text">
-              <div class="switch-title-line">
-                <span class="switch-title">壳温注入</span>
-                <span class="mini-tag gray" id="shellInjectPill">—</span>
-              </div>
-              <div class="switch-desc">默认开启并按温度门控（UFCS/PPS ≥37°C · SVOOC ≥33°C 自动写入，低温保持原厂壳温）</div>
-            </div>
-            <button class="coui-switch-btn on" id="shellInjectSwitch" type="button" role="switch" aria-checked="true"><span class="coui-switch-thumb"></span></button>
-          </div>
-          <div class="list-sep"></div>
-          <label class="field-row" for="inShellInjectVal">
-            <span class="field-text"><span class="field-title">注入壳温</span><span class="field-sub">35.0 – 45.0 °C · 需满足 |壳温−电芯温| ≤ 14.9°C</span></span>
-            <span class="field-input"><input id="inShellInjectVal" type="number" inputmode="decimal" step="0.5" min="35" max="45"><em>°C</em></span>
-          </label>
-          <div class="list-sep"></div>
-          <div class="switch-row">
-            <div class="switch-text">
-              <div class="switch-title-line">
-                <span class="switch-title">旁路模式增强</span>
-                <span class="mini-tag gray" id="bypassBuckPill">—</span>
-              </div>
-              <div class="switch-desc">打开旁路模式后立即断充</div>
-            </div>
-            <button class="coui-switch-btn" id="bypassBuckSwitch" type="button" role="switch" aria-checked="false"><span class="coui-switch-thumb"></span></button>
-          </div>
-          <div class="list-sep"></div>
-          <div class="switch-row">
-            <div class="switch-text">
-              <div class="switch-title">Timer Reset 伪插拔</div>
-              <div class="switch-desc">UFCS / SVOOC 降档按需复位 · 含 180min 兜底</div>
-            </div>
-            <button class="coui-switch-btn on" id="timerResetSwitch" type="button" role="switch" aria-checked="true"><span class="coui-switch-thumb"></span></button>
-          </div>
-          <div class="list-sep"></div>
-          <details class="sub-disclosure">
-            <summary class="sub-disclosure-head">
-              <span class="sub-disclosure-text">
-                <span class="field-title">复位策略参数</span>
-                <span class="field-sub" id="trSummary">180s · ≤80% · 最多 8 次</span>
-              </span>
-              <span class="mini-tag blue" id="trDirtyPill" hidden>已改</span>
-              <span class="accordion-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></span>
-            </summary>
-            <div class="sub-disclosure-body">
-              <div class="list-sep"></div>
-              <label class="field-row" for="inTrInterval">
-                <span class="field-text"><span class="field-title">冷却间隔</span><span class="field-sub">30 – 3600 s</span></span>
-                <span class="field-input"><input id="inTrInterval" type="number" inputmode="numeric" step="10" min="30" max="3600"><em>s</em></span>
-              </label>
-              <div class="list-sep"></div>
-              <label class="field-row" for="inTrSoc">
-                <span class="field-text"><span class="field-title">电量上限</span><span class="field-sub">1 – 100%</span></span>
-                <span class="field-input"><input id="inTrSoc" type="number" inputmode="numeric" step="1" min="1" max="100"><em>%</em></span>
-              </label>
-              <div class="list-sep"></div>
-              <label class="field-row" for="inTrMax">
-                <span class="field-text"><span class="field-title">单次会话最多</span><span class="field-sub">0 – 20 次</span></span>
-                <span class="field-input"><input id="inTrMax" type="number" inputmode="numeric" step="1" min="0" max="20"><em>次</em></span>
-              </label>
-              <div class="list-sep"></div>
-              <label class="field-row" for="inTrPulse">
-                <span class="field-text"><span class="field-title">断充脉冲</span><span class="field-sub">1000 – 5000 ms · 仅 UFCS 生效</span></span>
-                <span class="field-input"><input id="inTrPulse" type="number" inputmode="numeric" step="500" min="1000" max="5000"><em>ms</em></span>
-              </label>
-              <div class="list-sep"></div>
-              <label class="field-row" for="inTrMargin">
-                <span class="field-text"><span class="field-title">距 SETPOINT 余量</span><span class="field-sub">0 – 200 mV</span></span>
-                <span class="field-input"><input id="inTrMargin" type="number" inputmode="numeric" step="5" min="0" max="200"><em>mV</em></span>
-              </label>
-            </div>
-          </details>
-        </section>
-
-        <div class="section-label">内核钩子开关</div>
-        <section class="coui-card list-card">
-          <div class="switch-row">
-            <div class="switch-text">
-              <div class="switch-title-line">
-                <span class="switch-title">阶梯末档电压改写</span>
-                <span class="mini-tag gray" id="ladderNodePill">—</span>
-              </div>
-              <div class="switch-desc">抬高 UFCS/PPS 末档电压防提前掉 5V（SVOOC 通过电流直控去阶梯）</div>
-            </div>
-            <button class="coui-switch-btn on" id="ladderSwitch" type="button" role="switch" aria-checked="true"><span class="coui-switch-thumb"></span></button>
-          </div>
-          <div class="list-sep"></div>
-          <div class="switch-row">
-            <div class="switch-text">
-              <div class="switch-title-line">
-                <span class="switch-title">满充判定拦截</span>
-                <span class="mini-tag gray" id="fullHookNodePill">—</span>
-              </div>
-              <div class="switch-desc">覆盖 UFCS / PPS / SVOOC(AP) 接管期满充判定拦截</div>
-            </div>
-            <button class="coui-switch-btn on" id="fullHookSwitch" type="button" role="switch" aria-checked="true"><span class="coui-switch-thumb"></span></button>
-          </div>
-          <div class="list-sep"></div>
-          <div class="switch-row">
-            <div class="switch-text">
-              <div class="switch-title-line">
-                <span class="switch-title">WARM 温区改写</span>
-                <span class="mini-tag gray" id="warmNodePill">—</span>
-              </div>
-              <div class="switch-desc" id="warmDesc">覆盖 UFCS / PPS / SVOOC，接管期自动抬升至 49.5°C，保留原厂高温保护</div>
-            </div>
-          </div>
-          <div class="list-sep"></div>
-          <div class="switch-row">
-            <div class="switch-text">
-              <div class="switch-title">重置阶梯钩子</div>
-              <div class="switch-desc" id="ladderResetHint">校验失败停止改写后点此清除，重插充电器生效</div>
-            </div>
-            <button class="coui-pill-btn" id="ladderResetBtn" type="button">重置</button>
-          </div>
-        </section>
-
-        <div class="section-label">进阶控制参数</div>
-        <details class="coui-card collapsible">
-          <summary class="accordion-head">
-            <div class="accordion-text">
-              <div class="switch-title">恒压、满充与采样参数</div>
-              <div class="switch-desc">与温控闭环无关，保持默认即可</div>
-            </div>
-            <span class="mini-tag blue" id="pidDirtyPill" hidden>已改</span>
-            <span class="accordion-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></span>
-          </summary>
-          <div class="list-sep"></div>
-          <div class="accordion-rows">
-            <h3 class="vfGroup">恒压反馈 · 建议保持默认</h3>
-            <label class="field-row" for="inKp"><span class="field-text"><span class="field-title">比例增益 KP</span><span class="field-sub">0 – 100</span></span><span class="field-input"><input id="inKp" type="number" inputmode="numeric" step="1" min="0" max="100"></span></label>
-          <div class="list-sep"></div>
-            <label class="field-row" for="inKi"><span class="field-text"><span class="field-title">积分增益 KI</span><span class="field-sub">0 – 100</span></span><span class="field-input"><input id="inKi" type="number" inputmode="numeric" step="1" min="0" max="100"></span></label>
-          <div class="list-sep"></div>
-            <label class="field-row" for="inKd"><span class="field-text"><span class="field-title">微分增益 KD</span><span class="field-sub">0 – 100</span></span><span class="field-input"><input id="inKd" type="number" inputmode="numeric" step="1" min="0" max="100"></span></label>
-          <div class="list-sep"></div>
-            <label class="field-row" for="inLadderMargin"><span class="field-text"><span class="field-title">阶梯余量 LADDER_MARGIN</span><span class="field-sub">0 – 40 mV</span></span><span class="field-input"><input id="inLadderMargin" type="number" inputmode="numeric" step="5" min="0" max="40"><em>mV</em></span></label>
-            <h3 class="vfGroup">升流速度</h3>
-            <label class="field-row" for="inRampCoarse"><span class="field-text"><span class="field-title">粗调步长 RAMP_COARSE</span><span class="field-sub">0 = 关闭 · 50 – 2000 mA</span></span><span class="field-input"><input id="inRampCoarse" type="number" inputmode="numeric" step="50" min="0" max="2000"><em>mA</em></span></label>
-          <div class="list-sep"></div>
-            <label class="field-row" for="inRampPct"><span class="field-text"><span class="field-title">粗调阈值 RAMP_PCT</span><span class="field-sub">0 – 100% 上限</span></span><span class="field-input"><input id="inRampPct" type="number" inputmode="numeric" step="5" min="0" max="100"><em>%</em></span></label>
-            <h3 class="vfGroup">满充判断</h3>
-            <label class="field-row" for="inTermCurr"><span class="field-text"><span class="field-title">截止电流 TERM_CURR</span><span class="field-sub">100 – 3000 mA · 11V 总线口径（1S 约等效 2× 电芯电流）</span></span><span class="field-input"><input id="inTermCurr" type="number" inputmode="numeric" step="50" min="100" max="3000"><em>mA</em></span></label>
-          <div class="list-sep"></div>
-            <label class="field-row" for="inTermSoc"><span class="field-text"><span class="field-title">截止电量 TERM_SOC</span><span class="field-sub">90 – 100%</span></span><span class="field-input"><input id="inTermSoc" type="number" inputmode="numeric" step="1" min="90" max="100"><em>%</em></span></label>
-          <div class="list-sep"></div>
-            <label class="field-row" for="inTermCount"><span class="field-text"><span class="field-title">连续确认 TERM_COUNT</span><span class="field-sub">1 – 10 次</span></span><span class="field-input"><input id="inTermCount" type="number" inputmode="numeric" step="1" min="1" max="10"><em>次</em></span></label>
-          <div class="list-sep"></div>
-            <label class="field-row" for="inFullHookTemp"><span class="field-text"><span class="field-title">满充拦截温度 FULL_HOOK_TEMP</span><span class="field-sub" id="fullHookTempSub">30 – 49.5 °C</span></span><span class="field-input"><input id="inFullHookTemp" type="number" inputmode="decimal" step="0.5" min="30" max="49.5"><em>°C</em></span></label>
-            <h3 class="vfGroup">采样与写入</h3>
-            <label class="field-row" for="inGaugeRate"><span class="field-text"><span class="field-title">电量计刷新 GAUGE_RATE</span><span class="field-sub">100 – 1000 ms</span></span><span class="field-input"><input id="inGaugeRate" type="number" inputmode="numeric" step="100" min="100" max="1000"><em>ms</em></span></label>
-          <div class="list-sep"></div>
-            <label class="field-row" for="inVotableDiv"><span class="field-text"><span class="field-title">写入分频 VOTABLE_DIV</span><span class="field-sub">1 – 10</span></span><span class="field-input"><input id="inVotableDiv" type="number" inputmode="numeric" step="1" min="1" max="10"></span></label>
-          </div>
-        </details>
-
-        <div class="section-label">高压与过压保护阈值</div>
-        <section class="coui-card list-card danger-card">
-          <div class="switch-row">
-            <div class="switch-text">
-              <div class="switch-title-line">
-                <span class="switch-title">解锁高压保护参数</span>
-                <span class="mini-tag red">高危</span>
-              </div>
-              <div class="switch-desc" id="hvBaselineDesc">默认按机型基线锁定，解锁后可修改</div>
-            </div>
-            <button class="coui-switch-btn danger-on" id="unlockHvSwitch" type="button" role="switch" aria-checked="false" aria-label="解锁高压参数"><span class="coui-switch-thumb"></span></button>
-          </div>
-          <div class="list-sep"></div>
-          <div id="hvFields">
-            <label class="field-row" for="inSetpoint"><span class="field-text"><span class="field-title">UFCS 目标 SETPOINT</span><span class="field-sub">4300 – 4585 mV</span></span><span class="field-input"><input id="inSetpoint" type="number" inputmode="numeric" step="5" min="4300" max="4585" disabled><em>mV</em></span></label>
-            <div class="list-sep"></div>
-            <label class="field-row" for="inPpsSetpoint"><span class="field-text"><span class="field-title">PPS 目标 PPS_SETPOINT</span><span class="field-sub">4200 – 4590 mV</span></span><span class="field-input"><input id="inPpsSetpoint" type="number" inputmode="numeric" step="5" min="4200" max="4590" disabled><em>mV</em></span></label>
-            <div class="list-sep"></div>
-            <label class="field-row" for="inFvTarget"><span class="field-text"><span class="field-title">FV 节点上限 FV_TARGET</span><span class="field-sub">4000 – 4600 mV</span></span><span class="field-input"><input id="inFvTarget" type="number" inputmode="numeric" step="5" min="4000" max="4600" disabled><em>mV</em></span></label>
-            <div class="list-sep"></div>
-            <label class="field-row" for="inWarnZone"><span class="field-text"><span class="field-title">慢升区 WARN_ZONE</span><span class="field-sub">4200 – 4580 mV</span></span><span class="field-input"><input id="inWarnZone" type="number" inputmode="numeric" step="5" min="4200" max="4580" disabled><em>mV</em></span></label>
-            <div class="list-sep"></div>
-            <label class="field-row" for="inStopZone"><span class="field-text"><span class="field-title">停升区 STOP_ZONE</span><span class="field-sub">4201 – 4584 mV</span></span><span class="field-input"><input id="inStopZone" type="number" inputmode="numeric" step="5" min="4201" max="4584" disabled><em>mV</em></span></label>
-            <div class="list-sep"></div>
-            <label class="field-row" for="inVoltMax"><span class="field-text"><span class="field-title">急降阈值 VOLT_MAX</span><span class="field-sub">4300 – 4600 mV</span></span><span class="field-input"><input id="inVoltMax" type="number" inputmode="numeric" step="5" min="4300" max="4600" disabled><em>mV</em></span></label>
-            <div class="list-sep"></div>
-            <label class="field-row" for="inHardRed"><span class="field-text"><span class="field-title">硬红线 HARD_RED</span><span class="field-sub">4301 – 4595 mV</span></span><span class="field-input"><input id="inHardRed" type="number" inputmode="numeric" step="5" min="4301" max="4595" disabled><em>mV</em></span></label>
-            <div class="list-sep"></div>
-            <label class="field-row" for="inFailsafe"><span class="field-text"><span class="field-title">锁存线 FAILSAFE</span><span class="field-sub">4302 – 4600 mV</span></span><span class="field-input"><input id="inFailsafe" type="number" inputmode="numeric" step="5" min="4302" max="4600" disabled><em>mV</em></span></label>
-            <div class="list-sep"></div>
-            <label class="field-row" for="inFsHold"><span class="field-text"><span class="field-title">锁存拍数 HOLD_TICKS</span><span class="field-sub">1 – 10 拍</span></span><span class="field-input"><input id="inFsHold" type="number" inputmode="numeric" step="1" min="1" max="10" disabled><em>拍</em></span></label>
-            <div class="list-sep"></div>
-            <label class="field-row" for="inFsRecover"><span class="field-text"><span class="field-title">解锁电压 RECOVER_MV</span><span class="field-sub">≤ WARN_ZONE · 3800 – 4500 mV</span></span><span class="field-input"><input id="inFsRecover" type="number" inputmode="numeric" step="10" min="3800" max="4500" disabled><em>mV</em></span></label>
-          </div>
-        </section>
-      </section>
-
-      <!-- TAB 2: 诊断与日志 -->
-      <section class="tab-panel" id="tab-diag" role="tabpanel" aria-labelledby="dock-tab-2" aria-hidden="true" inert>
+      <!-- TAB 1: 诊断与日志 -->
+      <section class="tab-panel" id="tab-diag" role="tabpanel" aria-labelledby="dock-tab-1" aria-hidden="true" inert>
         <h1 class="page-title">诊断与日志</h1>
-
-        <div class="section-label">运行状态与守护进程</div>
-        <section class="coui-card diag-card">
-          <p class="card-desc" id="diagDeviceSub">机型拓扑、守护进程与保护状态</p>
-          <div class="kv-grid">
-            <div class="kv-cell"><span>守护与控制进程</span><b id="procState">—</b></div>
-            <div class="kv-cell"><span>架构与当前接管</span><b id="archPhaseState">—</b></div>
-            <div class="kv-cell"><span>电池 SOH / 容量</span><b id="battSoh">—</b></div>
-            <div class="kv-cell"><span>掉 5V / 保护状态</span><b id="dropState">—</b></div>
-          </div>
-        </section>
-
-        <div class="section-label">内核能力与安全护栏</div>
-        <section class="coui-card diag-card">
-          <p class="card-desc">按功能聚合展示 UFCS / PPS / SVOOC 共享内核钩子与保护状态</p>
-          <div class="kv-grid">
-            <div class="kv-cell"><span>去阶梯 / 电流接管</span><b id="unstepState">—</b></div>
-            <div class="kv-cell"><span>满充判定拦截</span><b id="fullHookState">—</b></div>
-            <div class="kv-cell"><span>WARM 温区抬升</span><b id="warmState">—</b></div>
-            <div class="kv-cell"><span>UFCS PDO 自愈</span><b id="pdoState">—</b></div>
-            <div class="kv-cell kv-span"><span>硬件安全护栏 (T_FG / 壳温门控)</span><b id="guardState">—</b></div>
-          </div>
-        </section>
-
-        <div class="section-head">
-          <span class="section-label" id="nodesSubtitle">核心强控节点实时状态</span>
-          <button class="coui-text-btn" id="reloadNodesBtn" type="button">刷新节点</button>
-        </div>
-        <section class="coui-card vot-card" id="nodesList">
-          <div class="vot-empty">加载中…</div>
-        </section>
 
         <div class="section-label">工具与日志</div>
         <section class="coui-card list-card icon-list-card">
@@ -678,6 +226,37 @@
             <span class="menu-chevron">›</span>
           </button>
         </section>
+
+        <div class="section-label">运行状态与守护进程</div>
+        <section class="coui-card diag-card">
+          <p class="card-desc" id="diagDeviceSub">机型拓扑、守护进程与保护状态</p>
+          <div class="kv-grid">
+            <div class="kv-cell"><span>守护与控制进程</span><b id="procState">—</b></div>
+            <div class="kv-cell"><span>架构与当前接管</span><b id="archPhaseState">—</b></div>
+            <div class="kv-cell"><span>电池 SOH / 容量</span><b id="battSoh">—</b></div>
+            <div class="kv-cell"><span>掉 5V / 保护状态</span><b id="dropState">—</b></div>
+          </div>
+        </section>
+
+        <div class="section-label">内核能力与安全护栏</div>
+        <section class="coui-card diag-card">
+          <p class="card-desc">按功能聚合展示 UFCS / PPS / SVOOC 共享内核钩子与保护状态</p>
+          <div class="kv-grid">
+            <div class="kv-cell"><span>去阶梯 / 电流接管</span><b id="unstepState">—</b></div>
+            <div class="kv-cell"><span>满充判定拦截</span><b id="fullHookState">—</b></div>
+            <div class="kv-cell"><span>WARM 温区抬升</span><b id="warmState">—</b></div>
+            <div class="kv-cell"><span>UFCS PDO 自愈</span><b id="pdoState">—</b></div>
+            <div class="kv-cell kv-span"><span>硬件安全护栏 (T_FG / 壳温门控)</span><b id="guardState">—</b></div>
+          </div>
+        </section>
+
+        <div class="section-head">
+          <span class="section-label" id="nodesSubtitle">核心强控节点实时状态</span>
+          <button class="coui-text-btn" id="reloadNodesBtn" type="button">刷新节点</button>
+        </div>
+        <section class="coui-card vot-card" id="nodesList">
+          <div class="vot-empty">加载中…</div>
+        </section>
       </section>
 
     </main>
@@ -694,21 +273,12 @@
         </svg>
         <span>总览</span>
       </button>
-      <button class="dock-item" id="dock-tab-1" type="button" data-tab="1" role="tab" aria-selected="false" aria-controls="tab-tuning">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="4" y1="7" x2="20" y2="7"></line>
-          <circle cx="9" cy="7" r="2.2" fill="currentColor"></circle>
-          <line x1="4" y1="17" x2="20" y2="17"></line>
-          <circle cx="15" cy="17" r="2.2" fill="currentColor"></circle>
-        </svg>
-        <span>调参</span>
-      </button>
-      <button class="dock-item" id="dock-tab-2" type="button" data-tab="2" role="tab" aria-selected="false" aria-controls="tab-diag">
+      <button class="dock-item" id="dock-tab-1" type="button" data-tab="1" role="tab" aria-selected="false" aria-controls="tab-diag">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="3"></circle>
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
         </svg>
-        <span>诊断</span>
+        <span>诊断与日志</span>
       </button>
     </nav>
   </div>
@@ -747,7 +317,6 @@
       </div>
 
       <div class="sheet-actions">
-        <button class="coui-danger-btn" id="csvModalDelete" type="button">删除记录</button>
         <button class="coui-sheet-cancel" id="csvModalClose" type="button">关闭</button>
       </div>
     </div>
@@ -763,7 +332,6 @@
       <div class="sheet-body">
         <div class="csv-sheet-bar">
           <button type="button" class="chip-btn active" id="csvFilterToggle" aria-pressed="true">过滤 1 行空会话</button>
-          <button type="button" class="coui-text-btn danger" id="pruneEmptyCsvBtn" hidden>清理空记录</button>
         </div>
         <div class="csv-options" id="csvOptions" role="listbox"></div>
       </div>
@@ -843,6 +411,6 @@
   </div>
 
   <div class="coui-toast" id="toast" role="status" aria-live="polite" hidden></div>
-  <script src="app.js?v=108"></script>
+  <script src="app.js?v=109"></script>
 </body>
 </html>
